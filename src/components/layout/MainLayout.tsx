@@ -1,6 +1,9 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Database, Plus } from 'lucide-react'
 import { CanvasLoadingFallback } from '../visualization/CanvasLoadingFallback'
+import { Button } from '../common/Button'
+import { RetryableLazy } from '../common/RetryableLazy'
+import { canvasSlice } from '../../app/lazyChunks'
 import { Navbar } from './Navbar'
 import { Sidebar } from './Sidebar'
 import { WorkspaceViewToggle } from './WorkspaceViewToggle'
@@ -14,18 +17,6 @@ import { useUIStore } from '../../store/uiStore'
 import { useSQLExecution } from '../../hooks/useSQLExecution'
 import { splitStatements } from '../../utils/queryHelpers'
 import { formatSQL } from '../../services/sql/sqlFormatter'
-
-/**
- * The Canvas workspace is a secondary feature and brings the animation
- * and flow-rendering code with it. It is loaded the first time Canvas is
- * opened, then kept mounted so pan/zoom, selection and playback survive
- * later switches.
- */
-const VisualizationWorkspace = lazy(() =>
-  import('../visualization/VisualizationWorkspace').then((module) => ({
-    default: module.VisualizationWorkspace,
-  })),
-)
 
 /**
  * Main workspace shell.
@@ -84,9 +75,14 @@ export function MainLayout() {
     // Mount the workspace first so its lazy chunk starts downloading while
     // the store module resolves.
     setWorkspaceView('canvas')
-    void import('../../store/visualizationStore').then(({ useVisualizationStore }) => {
-      useVisualizationStore.getState().visualize(query, splitStatements(query))
-    })
+    // The Canvas chunk imports this store, so a failed store download also
+    // rejects the Canvas import and reaches its recovery card; swallowing the
+    // duplicate rejection here just keeps the console clean.
+    void import('../../store/visualizationStore')
+      .then(({ useVisualizationStore }) => {
+        useVisualizationStore.getState().visualize(query, splitStatements(query))
+      })
+      .catch(() => undefined)
   }, [content, setWorkspaceView])
 
   // The formatter is tiny and already part of the workspace graph (the
@@ -196,19 +192,30 @@ export function MainLayout() {
               }`}
             >
               {canvasMounted && (
-                <Suspense fallback={<CanvasLoadingFallback />}>
-                  <VisualizationWorkspace
-                    queryName={
+                <RetryableLazy
+                  slice={canvasSlice}
+                  surfaceProps={{
+                    queryName:
                       content.trim() === ''
                         ? '(empty query)'
-                        : (content.trim().split('\n')[0] ?? '')
-                    }
-                    activeDatabaseName={activeDatabase?.name ?? null}
-                    currentQuery={content}
-                    onRevisualize={handleVisualize}
-                    onClose={() => setWorkspaceView('query')}
-                  />
-                </Suspense>
+                        : (content.trim().split('\n')[0] ?? ''),
+                    activeDatabaseName: activeDatabase?.name ?? null,
+                    currentQuery: content,
+                    onRevisualize: handleVisualize,
+                    onClose: () => setWorkspaceView('query'),
+                  }}
+                  fallback={<CanvasLoadingFallback />}
+                  area="canvas"
+                  variant="panel"
+                  title="The canvas didn't load"
+                  description="The visualization files could not be opened. The editor and your results are unaffected."
+                  secondaryAction={
+                    <Button type="button" variant="ghost" size="sm" onClick={() => setWorkspaceView('query')}>
+                      Back to query
+                    </Button>
+                  }
+                  onRecovered={handleVisualize}
+                />
               )}
             </div>
           </div>

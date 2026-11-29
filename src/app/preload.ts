@@ -73,8 +73,22 @@ function waitForHandoff(): void {
   })
 }
 
+/**
+ * Forget the workspace shell download after a failed mount so the recovery
+ * retry issues a fresh import. A chunk that already loaded stays in the
+ * browser's module map, so clearing the memo never re-downloads it.
+ */
+export function forgetWorkspacePreload(): void {
+  workspaceChunk.promise = null
+}
+
+/** Forget the editor download for the same reason, editor slice only. */
+export function forgetEditorPreload(): void {
+  editorChunk.promise = null
+}
+
 /** Test seam: forget what was preloaded so a fresh scenario can start over. */
 export function resetWorkspacePreloads(): void {
-  workspaceChunk.promise = null
-  editorChunk.promise = null
+  forgetWorkspacePreload()
+  forgetEditorPreload()
 }

@@ -1,9 +1,8 @@
-import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { DatabaseZap } from 'lucide-react'
 import { ThemeProvider } from './providers/ThemeProvider'
 import { ErrorState } from '../components/common/ErrorState'
 import { AppLoadingScreen } from '../components/common/AppLoadingScreen'
-import { CanvasLoadingMark } from '../components/common/CanvasLoadingMark'
 import { HomePage } from '../components/home/HomePage'
 import { WebsiteEntranceGate } from '../components/home/WebsiteEntranceGate'
 import { useHashRoute } from './useHashRoute'
@@ -13,34 +12,21 @@ import { useHistoryStore } from '../store/historyStore'
 import { browserSqlJsConfig } from '../services/database/wasmConfig'
 import { loadSqlJs } from '../services/database/sqliteService'
 import { preloadWorkspaceChunks } from './preload'
+import { WorkspaceShell } from './WorkspaceShell'
+import { installChunkFailureListener } from './chunkFailure'
 
 // Deep links into the workspace can start these downloads while React mounts.
 // The homepage deliberately skips them: it must never pay for an engine or a
 // shell the visitor may not open, and both loaders memoise their attempt so
 // the boot path reuses it.
-if (typeof window !== 'undefined' && window.location.hash.startsWith('#/app')) {
-  void loadSqlJs(browserSqlJsConfig).catch(() => undefined)
-  preloadWorkspaceChunks()
-}
-
-/**
- * The workspace shell is a separate chunk: the homepage only ships its own
- * code. Intent to enter (hover/focus on a workspace link) preloads it, so the
- * lazy boundary normally resolves from the module cache rather than the
- * network.
- */
-const MainLayout = lazy(() =>
-  import('../components/layout/MainLayout').then((module) => ({ default: module.MainLayout })),
-)
-
-/** Neutral full-bleed placeholder; `.lazy-fade` keeps it invisible for the
- *  common case where the chunk is already downloaded. */
-function WorkspaceChunkFallback() {
-  return (
-    <div className="lazy-fade flex h-full w-full items-center justify-center bg-bg">
-      <CanvasLoadingMark label="Opening workspace…" />
-    </div>
-  )
+if (typeof window !== 'undefined') {
+  // Record (never intercept) Vite's preload failures: the rejected import
+  // already reaches the workspace boundary, which owns the recovery UI.
+  installChunkFailureListener()
+  if (window.location.hash.startsWith('#/app')) {
+    void loadSqlJs(browserSqlJsConfig).catch(() => undefined)
+    preloadWorkspaceChunks()
+  }
 }
 
 const EXIT_MS = 250
@@ -126,11 +112,7 @@ export function App() {
         </div>
       ) : (
         <>
-          {status === 'ready' && (
-            <Suspense fallback={<WorkspaceChunkFallback />}>
-              <MainLayout />
-            </Suspense>
-          )}
+          {status === 'ready' && <WorkspaceShell onExit={() => navigate('home')} />}
           {(status !== 'ready' || exiting) && (
             <AppLoadingScreen
               status={status === 'ready' ? 'initializing' : status}

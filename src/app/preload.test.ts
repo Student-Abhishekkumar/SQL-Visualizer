@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
-import { preloadOnce, type ChunkPreload } from './preload'
+import {
+  forgetEditorPreload,
+  forgetWorkspacePreload,
+  preloadOnce,
+  resetWorkspacePreloads,
+  type ChunkPreload,
+} from './preload'
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
 
@@ -31,5 +37,32 @@ describe('preloadOnce', () => {
     preloadOnce(slot, retry)
     await expect(slot.promise).resolves.toBe('chunk')
     expect(failing).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('preload invalidation', () => {
+  it('clears a settled slot so the next intent starts a new attempt', async () => {
+    const slot: ChunkPreload = { promise: null }
+    const load = vi.fn(async () => 'shell')
+
+    preloadOnce(slot, load)
+    await expect(slot.promise).resolves.toBe('shell')
+
+    // What forgetWorkspacePreload()/forgetEditorPreload() do to their slot;
+    // a chunk already in the module map is not downloaded again.
+    slot.promise = null
+    preloadOnce(slot, load)
+
+    expect(load).toHaveBeenCalledTimes(2)
+    await expect(slot.promise).resolves.toBe('shell')
+  })
+
+  it('exposes idempotent helpers that are safe before any preload', () => {
+    expect(() => {
+      forgetWorkspacePreload()
+      forgetEditorPreload()
+      resetWorkspacePreloads()
+      forgetWorkspacePreload()
+    }).not.toThrow()
   })
 })
