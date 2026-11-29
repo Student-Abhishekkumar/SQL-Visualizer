@@ -60,8 +60,14 @@ try {
   const bridgeAbsent = await page.evaluate(`typeof window.__sqlviz === 'undefined'`)
   check('dev bridge is tree-shaken from the production bundle', bridgeAbsent === true)
 
-  const defaultQuery = await page.evaluate(`document.querySelector('.monaco-editor')?.innerText?.slice(0, 120) ?? ''`)
-  check('editor renders the default query', defaultQuery.length > 0, JSON.stringify(defaultQuery.slice(0, 60)))
+  // The editor mounts before its container reports a size, so wait for the
+  // first painted line instead of trusting the wrapper's innerText.
+  await page.waitFor(
+    `(() => (document.querySelector('.monaco-editor .view-lines')?.textContent ?? '').includes('SELECT'))()`,
+    { label: 'editor paints the default query', timeout: 30_000 },
+  )
+  const defaultQuery = await page.evaluate(`document.querySelector('.monaco-editor .view-lines')?.textContent?.slice(0, 120) ?? ''`)
+  check('editor renders the default query', defaultQuery.includes('SELECT'), JSON.stringify(defaultQuery.slice(0, 60)))
 
   await page.clickByText('Visualize')
   await page.waitFor(`document.querySelectorAll('[data-node-id]').length > 0`, { label: 'production canvas', timeout: 30_000 })
