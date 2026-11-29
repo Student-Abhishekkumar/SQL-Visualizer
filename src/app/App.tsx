@@ -11,6 +11,15 @@ import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion'
 import { useDatabaseStore } from '../store/databaseStore'
 import { useHistoryStore } from '../store/historyStore'
 import { browserSqlJsConfig } from '../services/database/wasmConfig'
+import { loadSqlJs } from '../services/database/sqliteService'
+
+// Deep links into the workspace can start the SQLite download while React
+// mounts. The homepage deliberately skips this: it must never pay for an
+// engine the visitor may not open, and `loadSqlJs` memoises the attempt so
+// the boot path reuses it.
+if (typeof window !== 'undefined' && window.location.hash.startsWith('#/app')) {
+  void loadSqlJs(browserSqlJsConfig).catch(() => undefined)
+}
 
 const EXIT_MS = 250
 

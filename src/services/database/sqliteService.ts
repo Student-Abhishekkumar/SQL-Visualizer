@@ -1,4 +1,4 @@
-import initSqlJs, { type Database, type SqlJsStatic } from 'sql.js'
+import type { Database, InitSqlJsStatic, SqlJsStatic } from 'sql.js'
 import type { StatementResult } from '../../types/query'
 import { classifyStatementType, isMutatingStatementType } from '../sql/statementTypes'
 import { hasExecutableContent, splitStatements } from '../../utils/queryHelpers'
@@ -46,25 +46,44 @@ function isTransactionControlStatement(sql: string): boolean {
   return /^(?:BEGIN|COMMIT|ROLLBACK|SAVEPOINT|RELEASE|END)(?:\s|$)/i.test(stripped)
 }
 
+type SqlJsModule = { default: InitSqlJsStatic }
+
+/** Options accepted by the sql.js factory (locateFile lives here). */
+export type SqlJsConfig = Parameters<InitSqlJsStatic>[0]
+
 let sqlJsSingleton: Promise<SqlJsStatic> | null = null
+let sqlJsModulePromise: Promise<SqlJsModule> | null = null
 /** Resolved runtime, retained so snapshot clones can be created synchronously. */
 let sqlJsRuntime: SqlJsStatic | null = null
+
+/**
+ * Import the sql.js glue on demand.
+ *
+ * The glue is ~40 kB of JavaScript (~14.5 kB gzipped) and is only needed
+ * once a database connection actually exists, so it is split out of the
+ * initial route chunk instead of being evaluated with the app shell. A
+ * failed download clears the memo so the next attempt can retry.
+ */
+function importSqlJsModule(): Promise<SqlJsModule> {
+  if (sqlJsModulePromise === null) {
+    const attempt = import('sql.js').then((module) => module as unknown as SqlJsModule)
+    sqlJsModulePromise = attempt
+    void attempt.catch(() => {
+      if (sqlJsModulePromise === attempt) sqlJsModulePromise = null
+    })
+  }
+  return sqlJsModulePromise
+}
 
 /**
  * Load (and memoize) the SQLite WASM runtime. `config` is only used on
  * the first call; the browser entry point passes a locateFile hook
  * pointing at the bundled sql-wasm.wasm asset.
  */
-export function loadSqlJs(config?: Parameters<typeof initSqlJs>[0]): Promise<SqlJsStatic> {
+export function loadSqlJs(config?: SqlJsConfig): Promise<SqlJsStatic> {
   if (sqlJsSingleton !== null) return sqlJsSingleton
 
-  let attempt: Promise<SqlJsStatic>
-  try {
-    attempt = initSqlJs(config)
-  } catch (error) {
-    sqlJsSingleton = null
-    throw error
-  }
+  const attempt = importSqlJsModule().then((module) => module.default(config))
 
   sqlJsSingleton = attempt
   // Cache only the in-flight/successful attempt. A rejection clears itself,
