@@ -55,9 +55,11 @@ export function ClauseStrip({
     <div
       role="toolbar"
       aria-label="Query clauses"
-      className="flex flex-wrap items-center gap-1.5 border-b border-border bg-surface px-3 py-1.5"
+      // One scrollable line on a phone: wrapping the clause chips used to
+      // cost three rows of canvas height for information that fits a swipe.
+      className="scroll-row flex flex-nowrap items-center gap-1.5 overflow-x-auto border-b border-border bg-surface px-3 py-1.5 sm:flex-wrap sm:overflow-visible"
     >
-      <span className="text-[9px] font-semibold tracking-wide text-text-muted uppercase">
+      <span className="shrink-0 text-[9px] font-semibold tracking-wide text-text-muted uppercase">
         Query
       </span>
       {spans.map((span) => {
@@ -76,7 +78,7 @@ export function ClauseStrip({
               }
             }}
             title={`${span.keyword} clause${seekable ? ' — jump to this stage' : ''}`}
-            className={`rounded-md border px-1.5 py-0.5 font-mono text-[10px] transition-colors ${
+            className={`shrink-0 rounded-md border px-1.5 py-0.5 font-mono text-[10px] transition-colors ${
               isActive
                 ? 'border-accent bg-accent-soft font-semibold text-accent'
                 : seekable
@@ -88,7 +90,9 @@ export function ClauseStrip({
           </button>
         )
       })}
-      <span className="ml-1 text-[9px] text-text-muted">click a clause to jump to it</span>
+      <span className="ml-1 hidden shrink-0 text-[9px] text-text-muted sm:inline">
+        click a clause to jump to it
+      </span>
     </div>
   )
 }

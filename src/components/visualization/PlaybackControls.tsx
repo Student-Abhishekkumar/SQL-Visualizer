@@ -51,7 +51,7 @@ export function PlaybackControls({
   const lastIndex = Math.max(totalEvents - 1, 0)
 
   return (
-    <div className="flex flex-wrap items-center gap-2 border-t border-border bg-surface px-3 py-2">
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-border bg-surface px-3 py-1.5 sm:gap-2 sm:py-2">
       <div className="flex items-center gap-1">
         <Button
           size="sm"
@@ -120,7 +120,7 @@ export function PlaybackControls({
       </div>
 
       {/* Timeline */}
-      <div className="flex min-w-40 flex-1 items-center gap-2">
+      <div className="flex min-w-0 flex-1 items-center gap-2 sm:min-w-40">
         <input
           type="range"
           min={0}

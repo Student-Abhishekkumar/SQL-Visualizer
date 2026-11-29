@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { buildFlowGraph, deriveFlowState } from '../../../services/visualization/graphBuilder'
 import { flowBoxesOverlap } from '../../../services/visualization/flowLayout'
@@ -234,7 +234,7 @@ function readPath(edgeId: string): SVGPathElement {
 
 /** Edge ids of the active hover trace, in paint order. */
 function hoverPacketEdgeIds(): string[] {
-  return [...document.querySelectorAll('.flow-packets g[data-mode="hover"]')].map(
+  return [...document.querySelectorAll('.flow-packets [data-mode="hover"]')].map(
     (group) => group.getAttribute('data-edge-id')!,
   )
 }
@@ -251,15 +251,56 @@ function flowableEdgeIds(
     .map((edge) => edge.id)
 }
 
+/**
+ * Every coordinate in a path string. Comparing numbers rather than the
+ * serialised text keeps the check about geometry, not CSS formatting.
+ */
+function pathNumbers(value: string): number[] {
+  return (value.match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number)
+}
+
+/**
+ * A packet stream must ride the exact geometry of its own wire: the dots
+ * are offset along the same path data the edge itself is drawn with.
+ */
+function expectPacketPath(group: Element): void {
+  const edgeId = group.getAttribute('data-edge-id')!
+  const wire = readPath(edgeId)
+  const dots = [...group.querySelectorAll<HTMLElement>('.flow-packet-dot')]
+  expect(dots).toHaveLength(3)
+  const wirePoints = pathNumbers(wire.getAttribute('d')!)
+  expect(wirePoints.length).toBeGreaterThan(0)
+  for (const dot of dots) {
+    const offset = dot.style.offsetPath
+    expect(offset).toContain('path(')
+    expect(pathNumbers(offset)).toEqual(wirePoints)
+  }
+  const rawPoints = dots[0]!.dataset.points ?? ''
+  const samples = rawPoints.split(';').map((pair) => pathNumbers(pair))
+  expect(samples).toHaveLength(25)
+  expect(samples[0]!.slice(0, 2)).toEqual(wirePoints.slice(0, 2))
+  expect(samples[samples.length - 1]!.slice(0, 2)).toEqual(wirePoints.slice(-2))
+  const xs = wirePoints.filter((_, index) => index % 2 === 0)
+  const ys = wirePoints.filter((_, index) => index % 2 === 1)
+  for (const [x, y] of samples) {
+    // A cubic stays inside the convex hull of its control points, so the
+    // sampled polyline cannot wander off the drawn wire.
+    expect(x).toBeGreaterThanOrEqual(Math.min(...xs) - 0.5)
+    expect(x).toBeLessThanOrEqual(Math.max(...xs) + 0.5)
+    expect(y).toBeGreaterThanOrEqual(Math.min(...ys) - 0.5)
+    expect(y).toBeLessThanOrEqual(Math.max(...ys) + 0.5)
+  }
+}
+
 /** Every hover packet must ride exactly one real edge path. */
 function expectHoverPacketsOn(packetIds: string[]): void {
   for (const edgeId of packetIds) {
     const group = document.querySelector(
-      `.flow-packets g[data-edge-id="${edgeId}"][data-mode="hover"]`,
+      `.flow-packets [data-edge-id="${edgeId}"][data-mode="hover"]`,
     )
     expect(group, `missing hover packet for ${edgeId}`).not.toBeNull()
-    expect(group!.querySelector('mpath')?.getAttribute('href')).toBe(`#edge-path-${edgeId}`)
-    expect(group!.querySelectorAll('circle.flow-packet')).toHaveLength(3)
+    expect(group!.getAttribute('data-mode')).toBe('hover')
+    expectPacketPath(group as Element)
   }
 }
 
@@ -429,7 +470,7 @@ describe('FlowCanvas', () => {
     expect(hoverPacketEdgeIds().sort()).toEqual([...expected.edgeIds].sort())
     expectHoverPacketsOn(hoverPacketEdgeIds())
     // Hover suppresses the default pipeline animation everywhere else.
-    expect(document.querySelectorAll('.flow-packets g[data-mode="playback"]')).toHaveLength(0)
+    expect(document.querySelectorAll('.flow-packets [data-mode="playback"]')).toHaveLength(0)
 
     // FROM → WHERE animates; the accepted branch out of WHERE must not.
     const incoming = graph.edges.find((edge) => edge.to === 'op-WHERE')!
@@ -537,7 +578,7 @@ describe('FlowCanvas', () => {
     expect(groupBy.getAttribute('data-hovered')).toBeNull()
     expect(having.getAttribute('data-hovered')).toBe('true')
     // The old route is replaced, never painted twice.
-    expect(document.querySelectorAll('.flow-packets g[data-mode="hover"]')).toHaveLength(
+    expect(document.querySelectorAll('.flow-packets [data-mode="hover"]')).toHaveLength(
       havingExpected.edgeIds.size,
     )
   })
@@ -577,7 +618,7 @@ describe('FlowCanvas', () => {
 
     fireEvent.pointerOut(where)
     expect(hoverPacketEdgeIds()).toHaveLength(0)
-    expect(document.querySelectorAll('.flow-packets g[data-mode="playback"]')).toHaveLength(
+    expect(document.querySelectorAll('.flow-packets [data-mode="playback"]')).toHaveLength(
       flowableEdgeIds(graph, state).length,
     )
     const canvas = screen.getByRole('application')
@@ -667,13 +708,13 @@ describe('FlowCanvas', () => {
     }
 
     fireEvent.pointerOut(where)
-    expect(document.querySelectorAll('.flow-packets g[data-mode="playback"]')).toHaveLength(
+    expect(document.querySelectorAll('.flow-packets [data-mode="playback"]')).toHaveLength(
       flowableEdgeIds(graph, state).length,
     )
     for (const activeId of state.packetEdgeIds) {
       expect(
         document.querySelector(
-          `.flow-packets g[data-edge-id="${activeId}"][data-mode="playback"]`,
+          `.flow-packets [data-edge-id="${activeId}"][data-mode="playback"]`,
         ),
       ).not.toBeNull()
     }
@@ -693,7 +734,7 @@ describe('FlowCanvas', () => {
     expect(hoverPacketEdgeIds().sort()).toEqual([...expected.edgeIds].sort())
     expectHoverPacketsOn(hoverPacketEdgeIds())
     // With no active stage there are neither playback streams nor marches.
-    expect(document.querySelectorAll('.flow-packets g[data-mode="playback"]')).toHaveLength(0)
+    expect(document.querySelectorAll('.flow-packets [data-mode="playback"]')).toHaveLength(0)
     expect(document.querySelectorAll('.flow-edge-active')).toHaveLength(0)
   })
 
@@ -705,11 +746,57 @@ describe('FlowCanvas', () => {
     )
     // The whole executed pipeline is alive, not just the active stage.
     expect(flowable.length).toBeGreaterThan(state.packetEdgeIds.length)
-    expect(document.querySelectorAll('svg animateMotion').length).toBe(flowable.length * 3)
+    expect(document.querySelectorAll('.flow-packets .flow-packet-dot').length).toBe(
+      flowable.length * 3,
+    )
+    // Packets are CSS-driven HTML dots now, not SMIL SVG motion.
+    expect(document.querySelectorAll('animateMotion')).toHaveLength(0)
     // Marching dashes remain tied to the simulator's active stage.
     expect(document.querySelectorAll('.flow-edge-active').length).toBe(
       state.packetEdgeIds.length,
     )
+  })
+
+  it('moves packets with compositor transform keyframes instead of offset-distance', () => {
+    // jsdom has no Web Animations API. Stub it to prove the fast path: each
+    // dot gets transform keyframes sampled from its own wire, the CSS
+    // offset-distance fallback is switched off, and unmount cancels them.
+    const cancelled: string[] = []
+    const animate = vi.fn((_frames: Keyframe[], _options: KeyframeAnimationOptions) => ({
+      cancel: () => cancelled.push('dot'),
+    }))
+    const proto = Element.prototype as unknown as Record<string, unknown>
+    const hadAnimate = 'animate' in proto
+    proto.animate = animate
+    try {
+      renderCanvas()
+      const dots = [...document.querySelectorAll<HTMLElement>('.flow-packets .flow-packet-dot')]
+      expect(dots.length).toBeGreaterThan(0)
+      expect(animate).toHaveBeenCalledTimes(dots.length)
+      for (const [index, dot] of dots.entries()) {
+        const edgeId = dot.closest('[data-edge-id]')!.getAttribute('data-edge-id')!
+        const wire = pathNumbers(readPath(edgeId).getAttribute('d')!)
+        const frames = animate.mock.calls[index]![0]
+        const options = animate.mock.calls[index]![1]
+        expect(frames.length).toBeGreaterThan(8)
+        // First and last frame sit on the wire's own endpoints.
+        const first = pathNumbers(String(frames[0]!.transform))
+        const last = pathNumbers(String(frames[frames.length - 1]!.transform))
+        expect(first.slice(0, 2)).toEqual(wire.slice(0, 2))
+        expect(last.slice(0, 2)).toEqual(wire.slice(-2))
+        // Linear timing and an infinite, phase-shifted loop.
+        expect(options.iterations).toBe(Infinity)
+        expect(options.delay ?? 0).toBeLessThanOrEqual(0)
+        expect(options.duration).toBeGreaterThan(0)
+        // The offset-path animation must not also run and double the motion.
+        expect(dot.style.animationName).toBe('none')
+      }
+      act(() => cleanup())
+      expect(cancelled).toHaveLength(dots.length)
+    } finally {
+      if (hadAnimate) proto.animate = animate;
+      else delete proto.animate
+    }
   })
 
   it('keeps pending connections visible but still until playback reaches them', () => {
@@ -724,7 +811,7 @@ describe('FlowCanvas', () => {
       const path = readPath(edge.id)
       expect(path).toBeTruthy()
       expect(
-        document.querySelector(`.flow-packets g[data-edge-id="${edge.id}"]`),
+        document.querySelector(`.flow-packets [data-edge-id="${edge.id}"]`),
       ).toBeNull()
     }
     // Completed connections still animate in the same render.
@@ -732,7 +819,11 @@ describe('FlowCanvas', () => {
       (edge) => state.edges[edge.id] === 'completed' || state.edges[edge.id] === 'active',
     )
     expect(flowable.length).toBeGreaterThan(0)
-    expect(document.querySelectorAll('svg animateMotion').length).toBe(flowable.length * 3)
+    expect(document.querySelectorAll('.flow-packets .flow-packet-dot').length).toBe(
+      flowable.length * 3,
+    )
+    // Packets are CSS-driven HTML dots now, not SMIL SVG motion.
+    expect(document.querySelectorAll('animateMotion')).toHaveLength(0)
   })
 
   it('renders circular sockets and cubic Bézier wires', () => {
@@ -792,18 +883,20 @@ describe('FlowCanvas', () => {
     renderCanvas({ packetEdgeIds: state.packetEdgeIds })
 
     const svg = document.querySelector('[role="application"] svg')!
-    const packetLayer = svg.querySelector('.flow-packets')
+    const world = svg.parentElement!
+    const packetLayer = world.querySelector('.flow-packets')
     expect(packetLayer).not.toBeNull()
-    // The packet layer must come after every edge group in paint order.
-    const children = [...svg.children]
-    const packetIndex = children.indexOf(packetLayer as Element)
-    const lastEdgeIndex = children.reduce(
-      (last, child, index) => (child.classList.contains('flow-edge') ? index : last),
-      -1,
+    // DOM paint order: wires (SVG), then packet streams, then node surfaces.
+    const layers = [...world.children]
+    const packetIndex = layers.indexOf(packetLayer as Element)
+    const svgIndex = layers.indexOf(svg)
+    const firstNodeIndex = layers.findIndex((child) =>
+      child.classList.contains('flow-node'),
     )
-    expect(packetIndex).toBeGreaterThan(lastEdgeIndex)
+    expect(packetIndex).toBeGreaterThan(svgIndex)
+    expect(firstNodeIndex).toBeGreaterThan(packetIndex)
 
-    const groups = [...packetLayer!.querySelectorAll('g[data-edge-id]')]
+    const groups = [...packetLayer!.querySelectorAll('[data-edge-id]')]
     const flowable = graph.edges.filter(
       (edge) => state.edges[edge.id] === 'completed' || state.edges[edge.id] === 'active',
     )
@@ -811,9 +904,7 @@ describe('FlowCanvas', () => {
     for (const group of groups) {
       const edgeId = group.getAttribute('data-edge-id')!
       expect(readPath(edgeId)).toBeTruthy()
-      const mpath = group.querySelector('mpath')!
-      expect(mpath.getAttribute('href')).toBe(`#edge-path-${edgeId}`)
-      expect(group.querySelectorAll('circle.flow-packet')).toHaveLength(3)
+      expectPacketPath(group)
     }
   })
 
@@ -1225,14 +1316,13 @@ describe('FlowCanvas', () => {
 
     // Exactly one animated stream per traced edge, bound to its real path.
     const groups = [
-      ...document.querySelectorAll('.flow-packets g[data-mode="selection"]'),
+      ...document.querySelectorAll('.flow-packets [data-mode="selection"]'),
     ]
     expect(groups).toHaveLength(expected.edgeIds.size)
     for (const group of groups) {
       const edgeId = group.getAttribute('data-edge-id')!
       expect(expected.edgeIds.has(edgeId)).toBe(true)
-      expect(group.querySelector('mpath')?.getAttribute('href')).toBe(`#edge-path-${edgeId}`)
-      expect(group.querySelectorAll('circle.flow-packet')).toHaveLength(3)
+      expectPacketPath(group)
     }
   })
 
@@ -1254,7 +1344,7 @@ describe('FlowCanvas', () => {
       ).toBe('true')
     }
     expect(
-      document.querySelectorAll('.flow-packets g[data-mode="selection"]'),
+      document.querySelectorAll('.flow-packets [data-mode="selection"]'),
     ).toHaveLength(inputs.length)
   })
 
@@ -1283,7 +1373,7 @@ describe('FlowCanvas', () => {
       screen.getByRole('button', { name: /Final result/ }).getAttribute('data-selected'),
     ).toBe('true')
     expect(
-      document.querySelectorAll('.flow-packets g[data-mode="selection"]'),
+      document.querySelectorAll('.flow-packets [data-mode="selection"]'),
     ).toHaveLength(expected.edgeIds.size)
   })
 
@@ -1334,7 +1424,7 @@ describe('FlowCanvas', () => {
     expect(readPath(rejected.id).parentElement?.getAttribute('data-selected-path')).toBeNull()
     expect(readPath(incoming.id).parentElement?.getAttribute('data-selected-path')).toBe('true')
     const groups = [
-      ...document.querySelectorAll('.flow-packets g[data-mode="selection"]'),
+      ...document.querySelectorAll('.flow-packets [data-mode="selection"]'),
     ]
     expect(groups.map((group) => group.getAttribute('data-edge-id'))).toEqual([incoming.id])
   })
@@ -1361,11 +1451,11 @@ describe('FlowCanvas', () => {
 
     rerender(ui(null))
     expect(document.querySelector('[data-selected-path]')).toBeNull()
-    expect(document.querySelectorAll('.flow-packets g[data-mode="selection"]')).toHaveLength(0)
+    expect(document.querySelectorAll('.flow-packets [data-mode="selection"]')).toHaveLength(0)
     const flowable = graph.edges.filter(
       (edge) => state.edges[edge.id] === 'completed' || state.edges[edge.id] === 'active',
     )
-    expect(document.querySelectorAll('.flow-packets g[data-mode="playback"]')).toHaveLength(
+    expect(document.querySelectorAll('.flow-packets [data-mode="playback"]')).toHaveLength(
       flowable.length,
     )
     expect(Number(readPath(active.id).getAttribute('opacity'))).toBeGreaterThan(0.6)
@@ -1393,11 +1483,10 @@ describe('FlowCanvas', () => {
     expect(readPath(incoming.id).getAttribute('d')).not.toBe(before)
     expect(readPath(incoming.id).parentElement?.getAttribute('data-selected-path')).toBe('true')
     const group = document.querySelector(
-      `.flow-packets g[data-edge-id="${incoming.id}"]`,
+      `.flow-packets [data-edge-id="${incoming.id}"]`,
     )
-    expect(group?.querySelector('mpath')?.getAttribute('href')).toBe(
-      `#edge-path-${incoming.id}`,
-    )
+    // The packet stream follows the wire's new geometry immediately.
+    expectPacketPath(group as Element)
     // Topology did not change, so the upstream rim survives the drag.
     expect(
       screen.getByRole('button', { name: /Source table employees/ }).getAttribute('data-upstream'),
@@ -1427,17 +1516,17 @@ describe('FlowCanvas', () => {
     const first = traceUpstreamPath(graph, 'op-WHERE')
     const firstUnion = new Set([...first.edgeIds, ...state.packetEdgeIds])
     const firstGroups = [
-      ...document.querySelectorAll('.flow-packets g[data-edge-id]'),
+      ...document.querySelectorAll('.flow-packets [data-edge-id]'),
     ]
     expect(firstGroups).toHaveLength(firstUnion.size)
     expect(new Set(firstGroups.map((group) => group.getAttribute('data-edge-id'))).size).toBe(
       firstGroups.length,
     )
     expect(
-      document.querySelectorAll('.flow-packets g[data-mode="selection"]'),
+      document.querySelectorAll('.flow-packets [data-mode="selection"]'),
     ).toHaveLength(first.edgeIds.size)
     expect(
-      document.querySelectorAll('.flow-packets g[data-mode="playback"]'),
+      document.querySelectorAll('.flow-packets [data-mode="playback"]'),
     ).toHaveLength(state.packetEdgeIds.length)
 
     // Selecting the active operation overlaps playback; the shared edge
@@ -1449,14 +1538,14 @@ describe('FlowCanvas', () => {
     )
     expect(overlap.length).toBeGreaterThan(0)
     const merged = new Set([...selected.edgeIds, ...state.packetEdgeIds])
-    expect(document.querySelectorAll('.flow-packets g[data-edge-id]')).toHaveLength(merged.size)
+    expect(document.querySelectorAll('.flow-packets [data-edge-id]')).toHaveLength(merged.size)
     for (const edgeId of overlap) {
       const groups = [
-        ...document.querySelectorAll(`.flow-packets g[data-edge-id="${edgeId}"]`),
+        ...document.querySelectorAll(`.flow-packets [data-edge-id="${edgeId}"]`),
       ]
       expect(groups).toHaveLength(1)
       expect(groups[0]?.getAttribute('data-mode')).toBe('selection')
-      expect(groups[0]?.querySelectorAll('circle.flow-packet')).toHaveLength(3)
+      expect(groups[0]?.querySelectorAll('.flow-packet-dot')).toHaveLength(3)
       // The traced wire must not also carry the stage-coloured marching
       // overlay: the selection stream owns direction and colour there.
       const tracedGroup = document.querySelector(

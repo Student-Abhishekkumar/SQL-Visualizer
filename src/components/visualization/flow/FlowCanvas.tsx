@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Crosshair, Maximize2, Minus, Plus } from 'lucide-react'
 import { useReducedMotion } from 'motion/react'
 import type {
@@ -13,6 +13,7 @@ import {
   curvePath,
   nodeDisplayHeight,
   routeEdgeCurve,
+  sampleCurve,
 } from '../../../services/visualization/flowGeometry'
 import {
   fitFlowLayout,
@@ -159,7 +160,7 @@ interface LegendChipProps {
 
 function LegendChip({ className, label }: LegendChipProps) {
   return (
-    <span className="inline-flex items-center gap-1 text-[9.5px] text-text-muted">
+    <span className="inline-flex shrink-0 items-center gap-1 text-[9.5px] text-text-muted">
       <span className={`size-2 rounded-full ${className}`} aria-hidden />
       {label}
     </span>
@@ -197,8 +198,16 @@ export function FlowCanvas({
 }: FlowCanvasProps) {
   const reducedMotion = useReducedMotion()
   const containerRef = useRef<HTMLDivElement>(null)
+  const worldRef = useRef<HTMLDivElement>(null)
+  const packetLayerRef = useRef<HTMLDivElement>(null)
+  const zoomLabelRef = useRef<HTMLSpanElement>(null)
+  /**
+   * Live camera. Pointer gestures write this ref and paint the transform
+   * straight to the DOM, so a finger move never waits for a React render.
+   * The committed `pan`/`zoom` state follows when the gesture ends.
+   */
+  const cameraRef = useRef({ x: 0, y: 0, zoom: 1 })
   const [zoom, setZoom] = useState(1)
-  const [pan, setPan] = useState({ x: 0, y: 0 })
   const [panning, setPanning] = useState(false)
   const [expandedNodeIds, setExpandedNodeIds] = useState<ReadonlySet<string>>(new Set())
   // Pointer-hovered node, used to emphasize its real data connections
@@ -263,10 +272,6 @@ export function FlowCanvas({
   // so dragging a node never selects or toggles it. The flag is reset on
   // the next pointerdown, so the following intentional click works.
   const suppressClickRef = useRef(false)
-  // Mirror of `zoom` for pointer-anchored maths. Reading the previous
-  // zoom synchronously keeps repeated wheel ticks exact instead of
-  // depending on React's batching.
-  const zoomRef = useRef(1)
   /**
    * Which camera the canvas is following. `initial`, `fit` and `top` are
    * automatic and may be re-applied when the viewport resizes; `manual`
@@ -317,6 +322,54 @@ export function FlowCanvas({
   const clampZoom = useCallback(
     (value: number): number => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, value)),
     [],
+  )
+
+  /**
+   * Paint the live camera. One DOM write per pointer move replaces a full
+   * React render, so panning and pinching never wait on reconciliation.
+   */
+  const paintCamera = useCallback(() => {
+    const camera = cameraRef.current
+    const world = worldRef.current
+    if (world !== null) {
+      world.style.transform = `translate(${camera.x}px, ${camera.y}px) scale(${camera.zoom})`
+    }
+    const container = containerRef.current
+    if (container !== null) {
+      const step = Math.max(12, 24 * camera.zoom)
+      container.style.backgroundSize = `${step}px ${step}px`
+      container.style.backgroundPosition = `${camera.x}px ${camera.y}px`
+    }
+    const label = zoomLabelRef.current
+    if (label !== null) label.textContent = `${Math.round(camera.zoom * 100)}%`
+  }, [])
+
+  /**
+   * Publish the live camera to React state once a gesture settles. Only
+   * the zoom is state: panning already painted the transform, and a
+   * render per gesture would undo the point of the fast path.
+   */
+  const commitCamera = useCallback(() => {
+    const camera = cameraRef.current
+    setZoom((current) => (current === camera.zoom ? current : camera.zoom))
+  }, [])
+
+  // A render can happen mid-gesture (a selection, a status change). The
+  // camera lives outside React state, so re-apply it after every commit;
+  // this also paints the initial camera on mount.
+  useLayoutEffect(() => {
+    paintCamera()
+  })
+
+  /** Move the camera without rescaling (playback following, focus). */
+  const moveCameraTo = useCallback(
+    (x: number, y: number) => {
+      const camera = cameraRef.current
+      if (camera.x === x && camera.y === y) return
+      cameraRef.current = { ...camera, x, y }
+      paintCamera()
+    },
+    [paintCamera],
   )
 
   /**
@@ -393,11 +446,11 @@ export function FlowCanvas({
               })
       if (camera === null) return
       cameraIntentRef.current = mode
-      zoomRef.current = camera.zoom
+      cameraRef.current = { x: camera.panX, y: camera.panY, zoom: camera.zoom }
+      paintCamera()
       setZoom(camera.zoom)
-      setPan({ x: camera.panX, y: camera.panY })
     },
-    [nodeBoxes],
+    [nodeBoxes, paintCamera],
   )
 
   const fitToScreen = useCallback(() => applyCamera('fit'), [applyCamera])
@@ -461,17 +514,20 @@ export function FlowCanvas({
     if (placement === undefined) return
     const height = container.clientHeight
     const margin = Math.min(90, height * 0.22)
-    setPan((current) => {
-      const top = current.y + placement.y * zoom
-      const bottom = current.y + (placement.y + placement.height) * zoom
-      if (top >= margin && bottom <= height - margin) return current
-      // Following the tour counts as intentional camera movement: a resize
-      // must not snap the viewport away from the running stage.
-      cameraIntentRef.current = 'manual'
-      if (top < margin) return { ...current, y: margin - placement.y * zoom }
-      return { ...current, y: height - margin - (placement.y + placement.height) * zoom }
-    })
-  }, [activeNodeKey, draggingNodeId, following, graph.nodes, placements, zoom])
+    const current = cameraRef.current
+    const top = current.y + placement.y * zoom
+    const bottom = current.y + (placement.y + placement.height) * zoom
+    if (top >= margin && bottom <= height - margin) return
+    // Following the tour counts as intentional camera movement: a resize
+    // must not snap the viewport away from the running stage.
+    cameraIntentRef.current = 'manual'
+    moveCameraTo(
+      current.x,
+      top < margin
+        ? margin - placement.y * zoom
+        : height - margin - (placement.y + placement.height) * zoom,
+    )
+  }, [activeNodeKey, draggingNodeId, following, graph.nodes, moveCameraTo, placements, zoom])
 
   // When the final result appears, make sure it is on screen once — the
   // tour ends on the produced rows, not on the last operation.
@@ -494,13 +550,23 @@ export function FlowCanvas({
     if (placement === undefined) return
     finalFocusedRef.current = key
     const height = container.clientHeight
-    setPan((current) => {
-      const bottom = current.y + (placement.y + placement.height) * zoom
-      if (bottom <= height - 20) return current
-      cameraIntentRef.current = 'manual'
-      return { ...current, y: height - 20 - (placement.y + placement.height) * zoom }
-    })
-  }, [draggingNodeId, finalCompleted, graph.nodes, graph.bounds, placements, zoom])
+    const current = cameraRef.current
+    const bottom = current.y + (placement.y + placement.height) * zoom
+    if (bottom <= height - 20) return
+    cameraIntentRef.current = 'manual'
+    moveCameraTo(
+      current.x,
+      height - 20 - (placement.y + placement.height) * zoom,
+    )
+  }, [
+    draggingNodeId,
+    finalCompleted,
+    graph.nodes,
+    graph.bounds,
+    moveCameraTo,
+    placements,
+    zoom,
+  ])
 
   // Seeking to a stage (clause strip, pipeline, node click) should bring the
   // node that produced it into view. Only the first matching operation node
@@ -523,20 +589,24 @@ export function FlowCanvas({
     focusRef.current = { stage: focusStageKey, zoom }
     const height = container.clientHeight
     const margin = Math.min(90, height * 0.22)
-    setPan((current) => {
-      const top = current.y + placement.y * zoom
-      const bottom = current.y + (placement.y + placement.height) * zoom
-      if (top >= margin && bottom <= height - margin) return current
-      cameraIntentRef.current = 'manual'
-      if (top < margin) return { ...current, y: margin - placement.y * zoom }
-      return { ...current, y: height - margin - (placement.y + placement.height) * zoom }
-    })
-  }, [focusStageKey, graph.nodes, placements, zoom])
+    const current = cameraRef.current
+    const top = current.y + placement.y * zoom
+    const bottom = current.y + (placement.y + placement.height) * zoom
+    if (top >= margin && bottom <= height - margin) return
+    cameraIntentRef.current = 'manual'
+    moveCameraTo(
+      current.x,
+      top < margin
+        ? margin - placement.y * zoom
+        : height - margin - (placement.y + placement.height) * zoom,
+    )
+  }, [focusStageKey, graph.nodes, moveCameraTo, placements, zoom])
 
   const zoomAt = useCallback(
     (factor: number, anchor?: { x: number; y: number }) => {
       const container = containerRef.current
-      const previous = zoomRef.current
+      const camera = cameraRef.current
+      const previous = camera.zoom
       const next = clampZoom(previous * factor)
       let point = anchor
       if (point === undefined && container !== null) {
@@ -545,19 +615,23 @@ export function FlowCanvas({
         const rect = container.getBoundingClientRect()
         point = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
       }
-      zoomRef.current = next
-      setZoom(next)
       cameraIntentRef.current = 'manual'
-      if (point === undefined || container === null) return
+      if (point === undefined || container === null) {
+        cameraRef.current = { ...camera, zoom: next }
+        paintCamera()
+        setZoom(next)
+        return
+      }
       const rect = container.getBoundingClientRect()
       const cx = point.x - rect.left
       const cy = point.y - rect.top
-      setPan((currentPan) => ({
-        x: cx - ((cx - currentPan.x) / previous) * next,
-        y: cy - ((cy - currentPan.y) / previous) * next,
-      }))
+      const x = cx - ((cx - camera.x) / previous) * next
+      const y = cy - ((cy - camera.y) / previous) * next
+      cameraRef.current = { x, y, zoom: next }
+      paintCamera()
+      setZoom(next)
     },
-    [clampZoom],
+    [clampZoom, paintCamera],
   )
 
   // Wheel/trackpad zoom is registered natively so `preventDefault` is
@@ -590,7 +664,7 @@ export function FlowCanvas({
         const dx = event.shiftKey && event.deltaX === 0 ? event.deltaY : event.deltaX
         const dy = event.shiftKey ? 0 : event.deltaY
         cameraIntentRef.current = 'manual'
-        setPan((current) => ({ x: current.x - dx, y: current.y - dy }))
+        moveCameraTo(cameraRef.current.x - dx, cameraRef.current.y - dy)
         return
       }
       // `deltaMode` 1 is line-based (Firefox mouse wheels); treat every
@@ -602,7 +676,7 @@ export function FlowCanvas({
     }
     container.addEventListener('wheel', handleWheel, { passive: false })
     return () => container.removeEventListener('wheel', handleWheel)
-  }, [zoomAt])
+  }, [moveCameraTo, zoomAt])
 
   /** Distance and midpoint of the first two active pointers. */
   const readGesture = useCallback((): {
@@ -629,15 +703,12 @@ export function FlowCanvas({
     const container = containerRef.current
     if (gesture === null || container === null) return
     const rect = container.getBoundingClientRect()
-    const current = panRef.current
-    const panX = current?.panX ?? pan.x
-    const panY = current?.panY ?? pan.y
-    const zoom = zoomRef.current
+    const camera = cameraRef.current
     gestureRef.current = {
       startDistance: Math.max(gesture.distance, 1),
-      startZoom: zoom,
-      anchorX: (gesture.midX - rect.left - panX) / zoom,
-      anchorY: (gesture.midY - rect.top - panY) / zoom,
+      startZoom: camera.zoom,
+      anchorX: (gesture.midX - rect.left - camera.x) / camera.zoom,
+      anchorY: (gesture.midY - rect.top - camera.y) / camera.zoom,
     }
     // A gesture takes over from any in-flight node drag or pan.
     nodeDragRef.current = null
@@ -646,7 +717,7 @@ export function FlowCanvas({
     gestureEndedRef.current = false
     setPanning(true)
     setDraggingNodeId(null)
-  }, [pan.x, pan.y, readGesture])
+  }, [readGesture])
 
   const handlePointerDown = useCallback(
     (event: React.PointerEvent<HTMLDivElement>) => {
@@ -699,17 +770,18 @@ export function FlowCanvas({
       }
       event.preventDefault()
       panMovedRef.current = false
+      const camera = cameraRef.current
       panRef.current = {
         pointerId: event.pointerId,
         startX: event.clientX,
         startY: event.clientY,
-        panX: pan.x,
-        panY: pan.y,
+        panX: camera.x,
+        panY: camera.y,
       }
       setPanning(true)
       event.currentTarget.setPointerCapture?.(event.pointerId)
     },
-    [beginGesture, graph, pan],
+    [beginGesture, graph],
   )
 
   const handlePointerMove = useCallback(
@@ -729,12 +801,14 @@ export function FlowCanvas({
           gesture.startZoom * (current.distance / gesture.startDistance),
         )
         cameraIntentRef.current = 'manual'
-        zoomRef.current = nextZoom
-        setZoom(nextZoom)
-        setPan({
+        cameraRef.current = {
           x: current.midX - rect.left - gesture.anchorX * nextZoom,
           y: current.midY - rect.top - gesture.anchorY * nextZoom,
-        })
+          zoom: nextZoom,
+        }
+        // Paint only: a two-finger gesture must not re-render 60 times a
+        // second. React state catches up when the fingers lift.
+        paintCamera()
         return
       }
       // Fingers left over after a gesture must not pan or drag.
@@ -754,7 +828,7 @@ export function FlowCanvas({
         // screen-space delta is converted back into graph space. The
         // layout can grow and the camera never has to move to keep the
         // node under the cursor.
-        const scale = zoomRef.current
+        const scale = cameraRef.current.zoom
         moveNode(
           drag.nodeId,
           drag.positionX + dx / scale,
@@ -770,12 +844,15 @@ export function FlowCanvas({
         panMovedRef.current = true
       }
       cameraIntentRef.current = 'manual'
-      setPan({
+      cameraRef.current = {
         x: state.panX + dx,
         y: state.panY + dy,
-      })
+        zoom: cameraRef.current.zoom,
+      }
+      // Paint only: panning is a camera change, not a state change.
+      paintCamera()
     },
-    [clampZoom, moveNode, readGesture],
+    [clampZoom, moveNode, paintCamera, readGesture],
   )
 
   /**
@@ -849,6 +926,7 @@ export function FlowCanvas({
         panMovedRef.current = true
         setPanning(false)
         setDraggingNodeId(null)
+        commitCamera()
         releasePointerCapture(event.currentTarget, event.pointerId)
         return
       }
@@ -889,9 +967,10 @@ export function FlowCanvas({
       panMovedRef.current = false
       setPanning(false)
       setDraggingNodeId(null)
+      commitCamera()
       releasePointerCapture(event.currentTarget, event.pointerId)
     },
-    [deselectNode, graph.nodes, selectNode, settleNodeDrag],
+    [commitCamera, deselectNode, graph.nodes, selectNode, settleNodeDrag],
   )
 
   const handleClickCapture = useCallback((event: React.MouseEvent<HTMLDivElement>) => {
@@ -1045,6 +1124,43 @@ export function FlowCanvas({
     return phases
   }, [tracePath])
 
+  // Packets ride the wires as tiny composited dots. Animating
+  // `offset-distance` in CSS moves them but repaints the whole canvas layer
+  // on every frame; `transform` keyframes between sampled points run on the
+  // compositor instead, which keeps panning smooth with packets on screen.
+  // The CSS animation stays as the fallback for engines without Web
+  // Animations, and is switched off per dot once real animations start.
+  useLayoutEffect(() => {
+    const layer = packetLayerRef.current
+    if (!layer || reducedMotion) return
+    const animations: Animation[] = []
+    for (const dot of layer.querySelectorAll<HTMLElement>('.flow-packet-dot')) {
+      const raw = dot.dataset.points
+      if (raw === undefined || raw === '' || typeof dot.animate !== 'function') continue
+      const half = dot.offsetWidth / 2
+      const frames: Keyframe[] = raw.split(';').map((pair) => {
+        const [x, y] = pair.split(',').map(Number)
+        return {
+          transform: `translate(${(x ?? 0) - half}px, ${(y ?? 0) - half}px)`,
+        }
+      })
+      if (frames.length < 2) continue
+      frames.forEach((frame, index) => {
+        frame.offset = index / (frames.length - 1)
+        frame.easing = 'linear'
+      })
+      const duration = (Number(dot.dataset.duration) || 1.6) * 1000
+      const delay = (Number(dot.dataset.delay) || 0) * 1000
+      dot.style.animationName = 'none'
+      animations.push(
+        dot.animate(frames, { duration, delay: -delay, iterations: Infinity }),
+      )
+    }
+    return () => {
+      for (const animation of animations) animation.cancel()
+    }
+  }, [packetGroups, reducedMotion])
+
   const edgeVisual = (edge: FlowGraphEdge, status: FlowElementStatus | undefined) => {
     const active = status === 'active'
     const completed = status === 'completed'
@@ -1089,22 +1205,26 @@ export function FlowCanvas({
     <div className="flex h-full min-h-0 w-full flex-col">
       {/* Canvas toolbar: legend, interaction hint and camera controls are
           kept out of the graph area so they never cover a node. */}
-      <div className="flex shrink-0 flex-wrap items-center gap-x-2.5 gap-y-1 border-b border-border/70 bg-surface px-3 py-1.5">
-        <LegendChip className="bg-success" label="completed" />
-        <LegendChip className="bg-accent" label="active" />
-        <LegendChip className="bg-border-strong" label="pending" />
-        <LegendChip className="bg-danger" label="rejected" />
-        <LegendChip className="bg-purple" label="groups" />
-        <span className="hidden items-center gap-2 border-l border-border pl-2.5 sm:flex">
-          <span className="inline-flex items-center gap-1 text-[9.5px] text-text-muted">
-            <span className="flow-legend-socket" data-kind="data" aria-hidden />
-            data
+      <div className="flex shrink-0 items-center gap-x-2 border-b border-border/70 bg-surface px-2 py-1.5 sm:flex-wrap sm:gap-x-2.5 sm:px-3">
+        {/* The legend swipes horizontally on a phone instead of wrapping
+            into rows that would shrink the canvas. */}
+        <div className="scroll-row flex min-w-0 flex-1 items-center gap-x-2.5 overflow-x-auto sm:contents">
+          <LegendChip className="bg-success" label="completed" />
+          <LegendChip className="bg-accent" label="active" />
+          <LegendChip className="bg-border-strong" label="pending" />
+          <LegendChip className="bg-danger" label="rejected" />
+          <LegendChip className="bg-purple" label="groups" />
+          <span className="hidden shrink-0 items-center gap-2 border-l border-border pl-2.5 sm:flex">
+            <span className="inline-flex shrink-0 items-center gap-1 text-[9.5px] text-text-muted">
+              <span className="flow-legend-socket" data-kind="data" aria-hidden />
+              data
+            </span>
+            <span className="inline-flex shrink-0 items-center gap-1 text-[9.5px] text-text-muted">
+              <span className="flow-legend-socket" data-kind="branch" aria-hidden />
+              branch
+            </span>
           </span>
-          <span className="inline-flex items-center gap-1 text-[9.5px] text-text-muted">
-            <span className="flow-legend-socket" data-kind="branch" aria-hidden />
-            branch
-          </span>
-        </span>
+        </div>
         <span className="ml-auto hidden text-[10px] text-text-muted lg:inline">
           Drag nodes · drag canvas to pan · scroll to zoom · shift+scroll to pan
         </span>
@@ -1118,7 +1238,10 @@ export function FlowCanvas({
           >
             <Minus className="size-3.5" aria-hidden />
           </button>
-          <span className="w-9 text-center text-[10px] tabular-nums text-text-muted">
+          <span
+            ref={zoomLabelRef}
+            className="w-9 text-center text-[10px] tabular-nums text-text-muted"
+          >
             {Math.round(zoom * 100)}%
           </span>
           <button
@@ -1172,18 +1295,13 @@ export function FlowCanvas({
         data-selected-node={selectedNodeId ?? undefined}
         data-hovered-node={hoverActive && hoveredNodeId !== null ? hoveredNodeId : undefined}
         data-trace-mode={traceMode ?? undefined}
-        style={{
-          backgroundSize: `${Math.max(12, 24 * zoom)}px ${Math.max(12, 24 * zoom)}px`,
-          backgroundPosition: `${pan.x}px ${pan.y}px`,
-        }}
+        // The dot grid size and offset are painted by `paintCamera` together
+        // with the world transform, so both always describe one camera.
       >
         <div
+          ref={worldRef}
           className="absolute origin-top-left"
-          style={{
-            width: canvasBounds.width,
-            height: canvasBounds.height,
-            transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
-          }}
+          style={{ width: canvasBounds.width, height: canvasBounds.height }}
         >
           <svg
             className="pointer-events-none absolute inset-0 z-0 overflow-visible"
@@ -1231,13 +1349,6 @@ export function FlowCanvas({
               >
                 <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--accent)" />
               </marker>
-              <filter id="flow-packet-glow" x="-120%" y="-120%" width="340%" height="340%">
-                <feGaussianBlur stdDeviation="2" result="blur" />
-                <feMerge>
-                  <feMergeNode in="blur" />
-                  <feMergeNode in="SourceGraphic" />
-                </feMerge>
-              </filter>
             </defs>
             {orderedEdges.map((edge) => {
               const status = edgeStatuses[edge.id]
@@ -1333,68 +1444,80 @@ export function FlowCanvas({
                 </g>
               )
             })}
-            {/* Data packets: one layer above every wire, still behind the
-                node surfaces. Each packet follows the real edge path, so
-                the selected upstream trace and live playback always move
-                in the true data-flow direction. */}
-            {!reducedMotion && packetGroups.length > 0 && (
-              <g className="flow-packets" aria-hidden>
-                {packetGroups.map(({ edge, mode }) => {
-                  const accent = edgeAccent(edge)
-                  const tracePacket = mode === 'hover' || mode === 'selection'
-                  const duration = mode === 'hover' ? 1.15 : tracePacket ? 1.25 : 1.6
-                  const phase = tracePacket ? (tracePacketPhase.get(edge.id) ?? 0) : 0
-                  return (
-                    <g
-                      key={edge.id}
-                      data-edge-id={edge.id}
-                      data-mode={mode}
-                      // Keep playback visible during a pinned selection
-                      // without competing with the brighter trace packets.
-                      opacity={traceMode === 'selection' && !tracePacket ? 0.65 : 1}
-                    >
-                      {Array.from({ length: PACKETS_PER_EDGE }, (_, packetIndex) => (
-                        <circle
+          </svg>
+
+          {/* Data packets: one layer above every wire, still behind the
+              node surfaces. Each packet is a tiny HTML element whose
+              transform keyframes walk the sampled wire (see the packet
+              effect above): compositor-only motion, no SVG re-raster, and
+              no per-frame repaint of the canvas layer the way the old
+              SMIL motion and CSS `offset-distance` both required. */}
+          {!reducedMotion && packetGroups.length > 0 && (
+            <div className="flow-packets" ref={packetLayerRef} aria-hidden>
+              {packetGroups.map(({ edge, mode }) => {
+                const geometry = edgeGeometry.get(edge.id)
+                if (geometry === undefined) return null
+                const accent = edgeAccent(edge)
+                const tracePacket = mode === 'hover' || mode === 'selection'
+                const duration = mode === 'hover' ? 1.15 : tracePacket ? 1.25 : 1.6
+                const phase = tracePacket ? (tracePacketPhase.get(edge.id) ?? 0) : 0
+                const path = `path("${curvePath(geometry.curve)}")`
+                // Sampled once per edge: the animation effect below turns
+                // these points into transform keyframes (see sampleCurve).
+                const points = sampleCurve(geometry.curve)
+                  .map((point) => `${Math.round(point.x * 10) / 10},${Math.round(point.y * 10) / 10}`)
+                  .join(';')
+                return (
+                  <div
+                    key={edge.id}
+                    data-edge-id={edge.id}
+                    data-mode={mode}
+                    // Keep playback visible during a pinned selection
+                    // without competing with the brighter trace packets.
+                    style={{
+                      opacity: traceMode === 'selection' && !tracePacket ? 0.65 : 1,
+                    }}
+                  >
+                    {Array.from({ length: PACKETS_PER_EDGE }, (_, packetIndex) => {
+                      const lead = packetIndex === 0
+                      const size = tracePacket
+                        ? lead
+                          ? 9
+                          : 6
+                        : lead
+                          ? 8.4
+                          : 5.6
+                      return (
+                        <span
                           key={packetIndex}
-                          className="flow-packet"
-                          r={
-                            tracePacket
-                              ? packetIndex === 0
-                                ? 4.5
-                                : 3
-                              : packetIndex === 0
-                                ? 4.2
-                                : 2.8
-                          }
-                          fill={tracePacket ? 'var(--accent)' : accentColor(accent)}
-                          opacity={
-                            tracePacket
-                              ? packetIndex === 0
+                          className="flow-packet-dot"
+                          data-lead={lead ? 'true' : undefined}
+                          data-points={points}
+                          data-duration={duration}
+                          data-delay={phase + packetIndex * (duration / PACKETS_PER_EDGE)}
+                          style={{
+                            width: size,
+                            height: size,
+                            color: tracePacket ? 'var(--accent)' : accentColor(accent),
+                            opacity: tracePacket
+                              ? lead
                                 ? 1
                                 : 0.6
-                              : packetIndex === 0
+                              : lead
                                 ? 0.95
-                                : 0.55
-                          }
-                          filter={
-                            packetIndex === 0 ? 'url(#flow-packet-glow)' : undefined
-                          }
-                        >
-                          <animateMotion
-                            dur={`${duration}s`}
-                            begin={`${-(phase + packetIndex * (duration / PACKETS_PER_EDGE))}s`}
-                            repeatCount="indefinite"
-                          >
-                            <mpath href={`#edge-path-${edge.id}`} />
-                          </animateMotion>
-                        </circle>
-                      ))}
-                    </g>
-                  )
-                })}
-              </g>
-            )}
-          </svg>
+                                : 0.55,
+                            offsetPath: path,
+                            animationDuration: `${duration}s`,
+                            animationDelay: `${-(phase + packetIndex * (duration / PACKETS_PER_EDGE))}s`,
+                          }}
+                        />
+                      )
+                    })}
+                  </div>
+                )
+              })}
+            </div>
+          )}
 
           {visibleNodes.map((node) => (
             <FlowNodeView

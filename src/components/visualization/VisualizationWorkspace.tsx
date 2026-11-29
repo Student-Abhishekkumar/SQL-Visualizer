@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
+  ArrowLeft,
   CircleAlert,
   CircleCheck,
   Database as DatabaseIcon,
@@ -78,6 +79,14 @@ const STATUS_LABELS = {
   ready: 'Simulation ready',
   unsupported: 'Cannot visualize this query',
   unavailable: 'Database not ready',
+} as const
+
+/** Phone-width wording for the same states, short enough for one row. */
+const STATUS_LABELS_COMPACT = {
+  idle: 'No view',
+  ready: 'Ready',
+  unsupported: 'Unsupported',
+  unavailable: 'No database',
 } as const
 
 /** Workspace width below which the inspector docks instead of floating. */
@@ -569,11 +578,20 @@ export function VisualizationWorkspace({
                 <TriangleAlert className="size-3" aria-hidden />
               )}
               {nested.label}:{' '}
-              {nested.skipped === true
-                ? 'not compared with SQLite'
-                : nested.validated
-                  ? 'matches SQLite'
-                  : 'differs from SQLite'}
+              <span className="sm:hidden">
+                {nested.skipped === true
+                  ? 'not compared'
+                  : nested.validated
+                    ? 'matches'
+                    : 'differs'}
+              </span>
+              <span className="hidden sm:inline">
+                {nested.skipped === true
+                  ? 'not compared with SQLite'
+                  : nested.validated
+                    ? 'matches SQLite'
+                    : 'differs from SQLite'}
+              </span>
             </span>
           ))}
           {trace.truncated && (
@@ -744,34 +762,44 @@ function WorkspaceHeader({
   onToggleDocs,
 }: WorkspaceHeaderProps) {
   return (
-    <header className="glass-surface flex flex-wrap items-center gap-2 border-b border-border bg-surface px-2 py-1.5 sm:px-3 sm:py-2">
-      <Eye className="size-4 shrink-0 text-accent" aria-hidden />
-      <h2 className="max-w-72 min-w-0 truncate font-mono text-[13px] font-semibold text-text-primary">
-        {queryName}
-      </h2>
+    <header className="glass-surface flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-border bg-surface px-2 py-1.5 sm:gap-2 sm:px-3 sm:py-2">
+      {/* On a phone the title owns the first line; the chips and the view
+          tabs share the next one. Two rows beat four and give the canvas
+          back the height it needs. */}
+      <div className="flex min-w-0 basis-full items-center gap-2 sm:basis-auto sm:flex-none">
+        <Eye className="size-4 shrink-0 text-accent" aria-hidden />
+        <h2 className="min-w-0 truncate font-mono text-[13px] font-semibold text-text-primary sm:max-w-72">
+          {queryName}
+        </h2>
+      </div>
       {databaseName !== null && databaseName !== undefined && (
-        <span className="inline-flex max-w-48 items-center gap-1 rounded-md border border-border bg-surface-2 px-2 py-0.5 text-[11px] text-text-secondary">
+        <span className="hidden max-w-48 items-center gap-1 rounded-md border border-border bg-surface-2 px-2 py-0.5 text-[11px] text-text-secondary sm:inline-flex">
           <DatabaseIcon className="size-3 shrink-0" aria-hidden />
           <span className="truncate">{databaseName}</span>
         </span>
       )}
       <span className="rounded-md border border-border bg-surface-2 px-2 py-0.5 text-[11px] text-text-muted">
-        {STATUS_LABELS[status]}
+        <span className="sm:hidden">{STATUS_LABELS_COMPACT[status]}</span>
+        <span className="hidden sm:inline">{STATUS_LABELS[status]}</span>
       </span>
       {validation?.validated === true && (
         <span className="inline-flex items-center gap-1 rounded-md border border-success/40 bg-success/10 px-2 py-0.5 text-[11px] text-success">
           <CircleCheck className="size-3" aria-hidden />
-          {validation.method === 'ordered' ? 'Validated (ordered)' : 'Validated (unordered)'} vs SQLite
+          <span className="sm:hidden">SQLite OK</span>
+          <span className="hidden sm:inline">
+            {validation.method === 'ordered' ? 'Validated (ordered)' : 'Validated (unordered)'} vs
+            SQLite
+          </span>
         </span>
       )}
       {hasAggregation === true && (
-        <span className="inline-flex items-center gap-1 rounded-md border border-border bg-surface-2 px-2 py-0.5 text-[11px] text-text-muted">
+        <span className="hidden items-center gap-1 rounded-md border border-border bg-surface-2 px-2 py-0.5 text-[11px] text-text-muted sm:inline-flex">
           <Info className="size-3" aria-hidden />
           aggregation
         </span>
       )}
       {hasJoin === true && (
-        <span className="inline-flex items-center gap-1 rounded-md border border-border bg-surface-2 px-2 py-0.5 text-[11px] text-text-muted">
+        <span className="hidden items-center gap-1 rounded-md border border-border bg-surface-2 px-2 py-0.5 text-[11px] text-text-muted sm:inline-flex">
           <Info className="size-3" aria-hidden />
           join
         </span>
@@ -787,7 +815,7 @@ function WorkspaceHeader({
             role="tab"
             aria-selected={viewMode === 'flow'}
             onClick={() => onViewModeChange('flow')}
-            className={`inline-flex min-h-11 shrink-0 items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors lg:min-h-0 ${
+            className={`inline-flex min-h-9 shrink-0 items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors sm:min-h-11 lg:min-h-0 ${
               viewMode === 'flow'
                 ? 'bg-surface-3 text-text-primary'
                 : 'text-text-muted hover:text-text-secondary'
@@ -801,7 +829,7 @@ function WorkspaceHeader({
             role="tab"
             aria-selected={viewMode === 'table'}
             onClick={() => onViewModeChange('table')}
-            className={`inline-flex min-h-11 shrink-0 items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors lg:min-h-0 ${
+            className={`inline-flex min-h-9 shrink-0 items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors sm:min-h-11 lg:min-h-0 ${
               viewMode === 'table'
                 ? 'bg-surface-3 text-text-primary'
                 : 'text-text-muted hover:text-text-secondary'
@@ -821,7 +849,7 @@ function WorkspaceHeader({
             aria-pressed={docsOpen === true}
             aria-controls="documentation-sidebar"
             onClick={onToggleDocs}
-            className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] font-medium transition-colors focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none lg:min-h-0 ${
+            className={`inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] font-medium transition-colors focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none sm:min-h-11 lg:min-h-0 ${
               docsOpen === true
                 ? 'border-accent/40 bg-accent-soft text-text-primary'
                 : 'border-border bg-surface-2 text-text-secondary hover:border-border-strong hover:text-text-primary'
@@ -845,10 +873,12 @@ function WorkspaceHeader({
         <motion.button
           type="button"
           onClick={onClose}
-          className="min-h-11 shrink-0 rounded-lg border border-border px-2.5 py-1 text-xs text-text-secondary transition-colors hover:border-border-strong hover:text-text-primary focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none lg:min-h-0"
+          aria-label="Back to query"
+          className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-lg border border-border px-2.5 py-1 text-xs text-text-secondary transition-colors hover:border-border-strong hover:text-text-primary focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none sm:min-h-11 lg:min-h-0"
           whileTap={{ scale: 0.97 }}
         >
-          Back to query
+          <ArrowLeft className="size-3.5 sm:hidden" aria-hidden />
+          <span className="hidden sm:inline">Back to query</span>
         </motion.button>
       </div>
     </header>

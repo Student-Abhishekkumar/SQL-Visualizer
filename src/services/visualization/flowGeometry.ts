@@ -141,6 +141,34 @@ export function curveMidpoint(curve: FlowPoint[]): FlowPoint {
   }
 }
 
+/**
+ * Points along a cubic Bézier, evenly spaced in `t` (not arc length).
+ * Data packets animate along these points with compositor-friendly
+ * `transform` keyframes: at packet speed the short straight segments are
+ * indistinguishable from the exact curve, while `offset-distance` (the
+ * declarative alternative) repaints the whole canvas every frame.
+ */
+export function sampleCurve(curve: FlowPoint[], steps = 24): FlowPoint[] {
+  const [p0, p1, p2, p3] = curve
+  if (p0 === undefined || p1 === undefined || p2 === undefined || p3 === undefined) {
+    return curve.length === 1 && p0 !== undefined ? [p0] : []
+  }
+  const points: FlowPoint[] = []
+  for (let index = 0; index <= steps; index += 1) {
+    const t = index / steps
+    const u = 1 - t
+    const a = u * u * u
+    const b = 3 * u * u * t
+    const c = 3 * u * t * t
+    const d = t * t * t
+    points.push({
+      x: a * p0.x + b * p1.x + c * p2.x + d * p3.x,
+      y: a * p0.y + b * p1.y + c * p2.y + d * p3.y,
+    })
+  }
+  return points
+}
+
 /** Cubic Bézier control points → SVG path data. */
 export function curvePath(curve: FlowPoint[]): string {
   if (curve.length < 4) return ''

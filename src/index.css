@@ -774,6 +774,18 @@ body {
   }
 }
 
+/*
+  Chip rows that scroll sideways on a phone (clause strip, canvas legend).
+  The row stays one line tall; the scrollbar is hidden because the chips
+  visibly continue past the edge.
+*/
+.scroll-row {
+  scrollbar-width: none;
+}
+.scroll-row::-webkit-scrollbar {
+  display: none;
+}
+
 /* Slim, theme-aware scrollbars */
 * {
   scrollbar-width: thin;
@@ -1016,6 +1028,48 @@ body {
 */
 .flow-canvas {
   background-image: radial-gradient(circle, var(--canvas-dot) 1px, transparent 1px);
+}
+
+/*
+  Data packets: tiny HTML dots animated along the real wire geometry with
+  `offset-path`. They replace SMIL-animated SVG circles, which made the
+  browser re-rasterise the whole graph surface on every frame.
+*/
+.flow-packets {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.flow-packet-dot {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 999px;
+  background: currentColor;
+  offset-anchor: center;
+  offset-rotate: 0deg;
+  animation-name: flow-packet-travel;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+.flow-packet-dot[data-lead='true'] {
+  box-shadow: 0 0 6px 1px currentColor;
+}
+
+/* Without `offset-path` support the dots would pile up in the top-left
+   corner; hide them instead of painting a misleading cluster. */
+@supports not (offset-path: path('M 0 0')) {
+  .flow-packets {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flow-packets {
+    display: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1796,6 +1850,17 @@ body {
 @keyframes flow-edge-march {
   to {
     stroke-dashoffset: -16;
+  }
+}
+
+/* Packets travel the exact wire path; only `offset-distance` changes, so
+   each animation frame repaints a few small dots instead of the graph. */
+@keyframes flow-packet-travel {
+  from {
+    offset-distance: 0%;
+  }
+  to {
+    offset-distance: 100%;
   }
 }
 

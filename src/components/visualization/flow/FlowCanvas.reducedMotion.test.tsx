@@ -120,7 +120,8 @@ describe('FlowCanvas reduced motion', () => {
     expect(screen.getByRole('button', { name: /Operation WHERE/ })).toBeTruthy()
     expect(screen.getByRole('button', { name: /Rejected rows/ })).toBeTruthy()
     // …but nothing is in motion.
-    expect(document.querySelectorAll('svg animateMotion').length).toBe(0)
+    expect(document.querySelectorAll('.flow-packets').length).toBe(0)
+    expect(document.querySelectorAll('animateMotion').length).toBe(0)
     expect(document.querySelectorAll('.flow-edge-active').length).toBe(0)
   })
 
@@ -146,7 +147,8 @@ describe('FlowCanvas reduced motion', () => {
         .getElementById(`edge-path-${incoming.id}`)
         ?.parentElement?.getAttribute('data-selected-path'),
     ).toBe('true')
-    expect(document.querySelectorAll('svg animateMotion').length).toBe(0)
+    expect(document.querySelectorAll('.flow-packets').length).toBe(0)
+    expect(document.querySelectorAll('animateMotion').length).toBe(0)
     expect(document.querySelectorAll('.flow-edge-active').length).toBe(0)
   })
 })
