@@ -112,6 +112,65 @@ describe('HomePage', () => {
     expect(onEnter).toHaveBeenCalledTimes(1)
   })
 
+  it('warms only after the CTA dwell, and never twice', () => {
+    vi.useFakeTimers()
+    const onWarm = vi.fn()
+    render(<HomePage onEnter={() => {}} onWarm={onWarm} />)
+    const link = firstLink(/Open the workspace/i)
+
+    fireEvent.pointerOver(link)
+    fireEvent.pointerEnter(link)
+    expect(onWarm).not.toHaveBeenCalled()
+
+    act(() => {
+      vi.advanceTimersByTime(179)
+    })
+    expect(onWarm).not.toHaveBeenCalled()
+
+    act(() => {
+      vi.advanceTimersByTime(2)
+    })
+    expect(onWarm).toHaveBeenCalledTimes(1)
+
+    fireEvent.pointerOver(link)
+    act(() => {
+      vi.advanceTimersByTime(500)
+    })
+    expect(onWarm).toHaveBeenCalledTimes(1)
+  })
+
+  it('cancels a pending warm when the pointer leaves or focus moves on', () => {
+    vi.useFakeTimers()
+    const onWarm = vi.fn()
+    render(<HomePage onEnter={() => {}} onWarm={onWarm} />)
+    const link = firstLink(/Open the workspace/i)
+
+    fireEvent.pointerOver(link)
+    fireEvent.pointerOut(link)
+    act(() => {
+      vi.advanceTimersByTime(500)
+    })
+    expect(onWarm).not.toHaveBeenCalled()
+
+    fireEvent.focus(link)
+    fireEvent.blur(link)
+    act(() => {
+      vi.advanceTimersByTime(500)
+    })
+    expect(onWarm).not.toHaveBeenCalled()
+  })
+
+  it('warms immediately on click, without waiting for the dwell', () => {
+    vi.useFakeTimers()
+    const onWarm = vi.fn()
+    render(<HomePage onEnter={() => {}} onWarm={onWarm} />)
+    const link = firstLink(/Open the workspace/i)
+
+    fireEvent.pointerOver(link)
+    fireEvent.click(link)
+    expect(onWarm).toHaveBeenCalledTimes(1)
+  })
+
   it('does not intercept modified clicks (open in new tab)', () => {
     const onEnter = vi.fn()
     render(<HomePage onEnter={onEnter} />)

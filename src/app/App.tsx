@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
 import { DatabaseZap } from 'lucide-react'
 import { ThemeProvider } from './providers/ThemeProvider'
-import { MainLayout } from '../components/layout/MainLayout'
 import { ErrorState } from '../components/common/ErrorState'
 import { AppLoadingScreen } from '../components/common/AppLoadingScreen'
+import { CanvasLoadingMark } from '../components/common/CanvasLoadingMark'
 import { HomePage } from '../components/home/HomePage'
 import { WebsiteEntranceGate } from '../components/home/WebsiteEntranceGate'
 import { useHashRoute } from './useHashRoute'
@@ -12,13 +12,35 @@ import { useDatabaseStore } from '../store/databaseStore'
 import { useHistoryStore } from '../store/historyStore'
 import { browserSqlJsConfig } from '../services/database/wasmConfig'
 import { loadSqlJs } from '../services/database/sqliteService'
+import { preloadWorkspaceChunks } from './preload'
 
-// Deep links into the workspace can start the SQLite download while React
-// mounts. The homepage deliberately skips this: it must never pay for an
-// engine the visitor may not open, and `loadSqlJs` memoises the attempt so
+// Deep links into the workspace can start these downloads while React mounts.
+// The homepage deliberately skips them: it must never pay for an engine or a
+// shell the visitor may not open, and both loaders memoise their attempt so
 // the boot path reuses it.
 if (typeof window !== 'undefined' && window.location.hash.startsWith('#/app')) {
   void loadSqlJs(browserSqlJsConfig).catch(() => undefined)
+  preloadWorkspaceChunks()
+}
+
+/**
+ * The workspace shell is a separate chunk: the homepage only ships its own
+ * code. Intent to enter (hover/focus on a workspace link) preloads it, so the
+ * lazy boundary normally resolves from the module cache rather than the
+ * network.
+ */
+const MainLayout = lazy(() =>
+  import('../components/layout/MainLayout').then((module) => ({ default: module.MainLayout })),
+)
+
+/** Neutral full-bleed placeholder; `.lazy-fade` keeps it invisible for the
+ *  common case where the chunk is already downloaded. */
+function WorkspaceChunkFallback() {
+  return (
+    <div className="lazy-fade flex h-full w-full items-center justify-center bg-bg">
+      <CanvasLoadingMark label="Opening workspace…" />
+    </div>
+  )
 }
 
 const EXIT_MS = 250
@@ -67,12 +89,20 @@ export function App() {
   const boot = useCallback(() => {
     if (bootedRef.current) return
     bootedRef.current = true
+    // Intent to enter: fetch the shell + editor while SQLite starts, so the
+    // workspace usually mounts without a visible placeholder.
+    preloadWorkspaceChunks()
     void initialize(browserSqlJsConfig)
     void useHistoryStore.getState().loadFromStorage()
   }, [initialize])
 
   useEffect(() => {
-    if (route === 'app') boot()
+    if (route !== 'app') return
+    // Navigation can begin while the homepage entrance still holds the intro
+    // phase; once the workspace route is active the editor chunk must start
+    // immediately rather than waiting for that handoff.
+    preloadWorkspaceChunks()
+    boot()
   }, [route, boot])
 
   return (
@@ -96,7 +126,11 @@ export function App() {
         </div>
       ) : (
         <>
-          {status === 'ready' && <MainLayout />}
+          {status === 'ready' && (
+            <Suspense fallback={<WorkspaceChunkFallback />}>
+              <MainLayout />
+            </Suspense>
+          )}
           {(status !== 'ready' || exiting) && (
             <AppLoadingScreen
               status={status === 'ready' ? 'initializing' : status}

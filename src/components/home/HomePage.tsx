@@ -30,6 +30,13 @@ const COPYRIGHT_YEAR = new Date().getFullYear()
 /** Longest landing beat in home.css (2.86s) plus a small margin. */
 const INTRO_SETTLE_MS = 3000
 
+/**
+ * Hover/focus dwell before the workspace chunks are pulled. Long enough to
+ * ignore a pointer merely passing over the CTA, short enough to disappear
+ * inside the launch beat.
+ */
+const WARM_DWELL_MS = 180
+
 const METHOD_STEPS = [
   {
     title: 'Compose',
@@ -72,6 +79,7 @@ export function HomePage({ onEnter, onWarm }: HomePageProps) {
   const homeRef = useRef<HTMLDivElement>(null)
   const heroRef = useRef<HTMLElement>(null)
   const warmedRef = useRef(false)
+  const warmTimerRef = useRef<number | null>(null)
   const enterTimerRef = useRef<number | null>(null)
 
   const introPhase = useHomeIntroPhase()
@@ -124,6 +132,7 @@ export function HomePage({ onEnter, onWarm }: HomePageProps) {
   useEffect(
     () => () => {
       if (enterTimerRef.current !== null) window.clearTimeout(enterTimerRef.current)
+      if (warmTimerRef.current !== null) window.clearTimeout(warmTimerRef.current)
     },
     [],
   )
@@ -227,10 +236,27 @@ export function HomePage({ onEnter, onWarm }: HomePageProps) {
     }
   }, [reducedMotion])
 
-  const warm = () => {
+  const warmNow = () => {
     if (warmedRef.current) return
     warmedRef.current = true
     onWarm?.()
+  }
+
+  // A pointer crossing the CTA on its way somewhere else is not a decision to
+  // open the workspace, so hover and focus wait a beat before pulling the 3 MB
+  // editor bundle. A click never waits: it warms on the spot.
+  const cancelWarm = () => {
+    if (warmTimerRef.current === null) return
+    window.clearTimeout(warmTimerRef.current)
+    warmTimerRef.current = null
+  }
+
+  const warm = () => {
+    if (warmedRef.current || warmTimerRef.current !== null) return
+    warmTimerRef.current = window.setTimeout(() => {
+      warmTimerRef.current = null
+      warmNow()
+    }, WARM_DWELL_MS)
   }
 
   const scrollToTop = () => {
@@ -241,7 +267,11 @@ export function HomePage({ onEnter, onWarm }: HomePageProps) {
     // Let modified clicks (new tab/window) behave natively.
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     event.preventDefault()
-    warm()
+    if (warmTimerRef.current !== null) {
+      window.clearTimeout(warmTimerRef.current)
+      warmTimerRef.current = null
+    }
+    warmNow()
     if (reducedMotion) {
       onEnter()
       return
@@ -301,7 +331,9 @@ export function HomePage({ onEnter, onWarm }: HomePageProps) {
             href="#/app"
             onClick={handleEnter}
             onPointerEnter={warm}
+            onPointerLeave={cancelWarm}
             onFocus={warm}
+            onBlur={cancelWarm}
           >
             Open workspace
           </a>
@@ -366,7 +398,9 @@ export function HomePage({ onEnter, onWarm }: HomePageProps) {
                 href="#/app"
                 onClick={handleEnter}
                 onPointerEnter={warm}
+                onPointerLeave={cancelWarm}
                 onFocus={warm}
+                onBlur={cancelWarm}
               >
                 Open the workspace
                 <ArrowRight className="size-4" aria-hidden="true" />
@@ -509,7 +543,9 @@ export function HomePage({ onEnter, onWarm }: HomePageProps) {
                   href="#/app"
                   onClick={handleEnter}
                   onPointerEnter={warm}
+                  onPointerLeave={cancelWarm}
                   onFocus={warm}
+                  onBlur={cancelWarm}
                 >
                   Open the workspace
                   <ArrowRight className="size-4" aria-hidden="true" />
@@ -546,7 +582,14 @@ export function HomePage({ onEnter, onWarm }: HomePageProps) {
             </div>
             <div>
               <h3>Workspace</h3>
-              <a href="#/app" onClick={handleEnter} onPointerEnter={warm} onFocus={warm}>
+              <a
+                href="#/app"
+                onClick={handleEnter}
+                onPointerEnter={warm}
+                onPointerLeave={cancelWarm}
+                onFocus={warm}
+                onBlur={cancelWarm}
+              >
                 Open workspace
               </a>
             </div>
