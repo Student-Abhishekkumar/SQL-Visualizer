@@ -96,10 +96,24 @@ it is not in a standard location.
   unsupported declared collations must fail explicitly rather than fall back to BINARY.
 - **Graph layout:** node/edge determinism, branch visibility, subquery sources, compound operation
   sequencing, left-to-right branch wiring and connectivity.
+- **Application use cases:** query execution (empty input, stale connection, persistence failure,
+  rollback metadata), visualization preparation statuses and pure playback folding.
 - **Playback:** event folding, per-operation snapshots, seeking, speed and database-switch invalidation.
 - **Window geometry:** move, clamp, resize, maximize and header-height collapsed boxes.
 - **Components:** user-visible behavior rather than implementation details — including actual
   inspector dimensions, collapse/expand cycles and pointer interactions.
+
+## Layering
+
+- **Domain data** lives in `src/domain/` and must not import React or stores.
+- **Services** own SQLite, parsing, simulation, validation, layout and persistence. They are
+  UI-agnostic and receive data through typed contracts.
+- **Application use cases** in `src/application/` orchestrate services without depending on Zustand
+  or React: `executeQuery` owns batch execution and persistence decisions, `prepareVisualization`
+  owns the simulate → execute → validate pipeline, and `playback` owns pure event folding.
+- **Stores** hold application state and expose actions to the UI. They call use cases instead of
+  duplicating orchestration.
+- **Components** render state and dispatch actions; query semantics stay out of React.
 
 ## Architectural rules
 
@@ -114,11 +128,14 @@ These rules keep the educational visualization honest:
 6. **Row ids are stable.** Never derive identity from an array index that can move.
 7. **Seeking is not recomputation.** The trace is immutable; playback only changes the visible event.
 8. **Results are not persisted.** History stores SQL text and metadata only.
-9. **Workspace state survives switching.** Query and Canvas stay mounted; do not reset editor,
-   results, zoom, selection or playback when toggling views.
-10. **The inspector's visible box is the interaction box.** Collapsed mode uses the real header
+9. **No import cycles.** Shared contracts live in neutral modules (for example
+   `services/visualization/tableData.ts` and `parity.ts`) rather than being re-imported through a
+   simulator or validation entry point.
+10. **Workspace state survives switching.** Query and Canvas stay mounted; do not reset editor,
+    results, zoom, selection or playback when toggling views.
+11. **The inspector's visible box is the interaction box.** Collapsed mode uses the real header
     height for layout, dragging and clamping; the saved expanded geometry is kept separately.
-11. **Nested blocks are real inputs.** Evaluate each scalar / `IN` / `EXISTS` / CTE / compound-branch
+12. **Nested blocks are real inputs.** Evaluate each scalar / `IN` / `EXISTS` / CTE / compound-branch
     block once from live data, reuse its cached value, and propagate truncation and incompleteness
     through real dependency edges. Compound operations fold left-to-right and expose their actual
     accumulated left input, next right input, retained rows, excluded rows and duplicates. Never

@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { DEFAULT_QUERY } from '../components/editor/exampleQueries'
+import { DEFAULT_QUERY } from '../domain/examples/exampleQueries'
 
 /**
  * SQL editor state — kept separate from database state so editor

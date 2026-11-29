@@ -1,5 +1,3 @@
-import type { VisualizationTrace } from './visualization'
-
 /** Schema information for a single column. */
 export interface ColumnSchema {
   name: string
@@ -80,5 +78,3 @@ export interface DatabaseInfo {
   /** Setup SQL replayed on reset for custom-template databases. */
   setupSql?: string
 }
-
-export type { VisualizationTrace }

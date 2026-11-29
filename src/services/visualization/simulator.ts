@@ -52,20 +52,11 @@ import type {
   VisualizationEvent,
   VisualizationTrace,
 } from '../../types/visualization'
+import type { TableData } from './tableData'
 
-/** A table's data as read from the database. */
-export interface TableData {
-  /** Column names in table order. */
-  columns: string[]
-  /** Row values aligned with `columns`. */
-  rows: unknown[][]
-  /**
-   * Declared affinity/collation per column, aligned with `columns`.
-   * Optional so fixtures without schema metadata keep the historical
-   * behaviour (no comparison-time affinity conversion, BINARY collation).
-   */
-  columnMeta?: (ColumnMeta | null)[]
-}
+// Re-exported so existing consumers can keep importing the data contract
+// from the simulator while the implementation lives in a neutral module.
+export type { TableData }
 
 /** Options that bound the cost of simulation. */
 export interface SimulationOptions {

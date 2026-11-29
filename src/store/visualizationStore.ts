@@ -1,22 +1,29 @@
 import { create } from 'zustand'
 import type {
-  StageSnapshot,
-  VisualizationEvent,
   VisualizationTrace,
   VisualizationViewState,
   ValidationResult,
 } from '../types/visualization'
 import { getActiveDatabaseId, getLiveDatabase } from '../services/database/databaseManager'
 import { registerVisualizationReset } from './visualizationReset'
-import { simulateAndValidate } from '../services/visualization/validation'
-import {
-  ROOT_BLOCK_ID,
-  blockEvents,
-  nestedBlockOf,
-  rootBlockIdOf,
-  stageKeyFor,
-} from '../services/visualization/queryBlocks'
+import { nestedBlockOf, rootBlockIdOf } from '../services/visualization/queryBlocks'
 import type { QueryBlockId } from '../types/visualization'
+import {
+  PLAYBACK_SPEEDS,
+  emptyViewState,
+  eventDurationMs,
+  foldEvents,
+  playbackFinished,
+  timelineOf,
+  viewAt,
+  type PlaybackSpeed,
+} from '../application/visualization/playback'
+import { prepareVisualization } from '../application/visualization/prepareVisualization'
+
+// Existing tests and consumers import these from the store. The
+// implementation now lives in the pure playback module.
+export { PLAYBACK_SPEEDS, eventDurationMs, foldEvents }
+export type { PlaybackSpeed }
 
 /**
  * Playback controller (Stage 2, Milestone 5).
@@ -31,13 +38,6 @@ import type { QueryBlockId } from '../types/visualization'
  * trace cancels any running timer, and stopping playback leaves
  * execution state untouched.
  */
-
-/** Base dwell time per event at 1x, in milliseconds. */
-const BASE_EVENT_MS = 700
-
-/** Allowed playback speeds. */
-export const PLAYBACK_SPEEDS = [0.5, 1, 1.5, 2] as const
-export type PlaybackSpeed = (typeof PLAYBACK_SPEEDS)[number]
 
 interface VisualizationState {
   /** The immutable trace being played. Null when nothing is loaded. */
@@ -108,105 +108,6 @@ interface VisualizationState {
   tick: () => void
 }
 
-/** Completion is cursor-derived; an empty timeline is never finished. */
-function playbackFinished(eventIndex: number, eventCount: number): boolean {
-  return eventCount > 0 && eventIndex === eventCount - 1
-}
-
-/** Fold events[0..eventIndex] into the view state. */
-export function foldEvents(
-  events: VisualizationEvent[],
-  eventIndex: number,
-  rootBlockId: QueryBlockId = ROOT_BLOCK_ID,
-  blockId: QueryBlockId | null = null,
-): VisualizationViewState {
-  const clamped = Math.max(0, Math.min(eventIndex, events.length - 1))
-  const event = events[clamped] ?? null
-
-  let snapshot: StageSnapshot | null = null
-  const completedStages: StageSnapshot[] = []
-  const completedStageKeys: string[] = []
-  const seenStages = new Set<string>()
-  for (let i = 0; i <= clamped; i++) {
-    const candidate = events[i]
-    if (candidate?.type === 'STAGE_COMPLETED' && candidate.snapshot !== undefined) {
-      snapshot = candidate.snapshot
-      // Keep one snapshot per block-scoped stage (first completed wins
-      // for repeated stages, e.g. multiple JOINs).
-      const key = stageKeyFor(
-        candidate.snapshot.blockId ?? candidate.blockId,
-        candidate.snapshot.stage,
-        rootBlockId,
-        candidate.snapshot.compoundOperationId,
-      )
-      if (!seenStages.has(key)) {
-        seenStages.add(key)
-        completedStageKeys.push(key)
-        completedStages.push(candidate.snapshot)
-      }
-    }
-  }
-
-  const activeStage =
-    event !== null && event.type !== 'STAGE_COMPLETED' && event.type !== 'QUERY_VISUALIZATION_COMPLETED'
-      ? event.stage
-      : null
-  const activeStageKey =
-    activeStage !== null
-      ? stageKeyFor(event?.blockId, activeStage, rootBlockId, event?.compoundOperationId)
-      : null
-
-  const finished = playbackFinished(clamped, events.length)
-
-  return {
-    eventIndex: clamped,
-    event,
-    snapshot,
-    activeStage,
-    activeStageKey,
-    completedStages,
-    completedStageKeys,
-    blockId,
-    finished,
-  }
-}
-
-/** Dwell time for the current speed. */
-export function eventDurationMs(speed: PlaybackSpeed): number {
-  return BASE_EVENT_MS / speed
-}
-
-function emptyViewState(): VisualizationViewState {
-  return {
-    eventIndex: 0,
-    event: null,
-    snapshot: null,
-    activeStage: null,
-    activeStageKey: null,
-    completedStages: [],
-    completedStageKeys: [],
-    blockId: null,
-    finished: false,
-  }
-}
-
-/** Playback timeline of the block currently being followed. */
-function timelineOf(state: VisualizationState): VisualizationEvent[] {
-  if (state.trace === null) return []
-  if (state.activeBlockId === null) return state.trace.events
-  return blockEvents(state.trace, state.activeBlockId)
-}
-
-/** Fold the active block's timeline at an index. */
-function viewAt(state: VisualizationState, index: number): VisualizationViewState {
-  return foldEvents(
-    timelineOf(state),
-    index,
-    rootBlockIdOf(state.trace),
-    state.activeBlockId,
-  )
-}
-
 let timerId: ReturnType<typeof setTimeout> | null = null
 
 function clearTimer(): void {
@@ -224,7 +125,7 @@ function scheduleNextTick(
   clearTimer()
   const state = get()
   if (!state.playing || state.trace === null) return
-  const last = timelineOf(state).length - 1
+  const last = timelineOf(state.trace, state.activeBlockId).length - 1
   if (state.eventIndex >= last) {
     set({ playing: false, finished: playbackFinished(state.eventIndex, last + 1) })
     return
@@ -252,68 +153,48 @@ export const useVisualizationStore = create<VisualizationState>()((set, get) => 
   databaseId: null,
 
   visualize: (sql, statements) => {
-    const db = getLiveDatabase()
-    const databaseId = getActiveDatabaseId()
-    if (db === null) {
-      clearTimer()
-      const sessionId = get().sessionId + 1
-      set({
-        trace: null,
-        activeBlockId: null,
-        playing: false,
-        status: 'unavailable',
-        unavailableReasons: ['The database is not ready yet. Run a query first, then visualize.'],
-        validation: null,
-        actualRowCount: null,
-        databaseId,
-        viewState: emptyViewState(),
-        finished: false,
-        eventIndex: 0,
-        sessionId,
-      })
-      return
-    }
-    const outcome = simulateAndValidate(sql, statements, db)
-    if (!outcome.simulation.ok) {
-      clearTimer()
-      const sessionId = get().sessionId + 1
-      set({
-        trace: null,
-        activeBlockId: null,
-        playing: false,
-        status: 'unsupported',
-        unavailableReasons: outcome.simulation.reasons,
-        validation: null,
-        actualRowCount: outcome.execution?.values.length ?? null,
-        databaseId,
-        viewState: emptyViewState(),
-        finished: false,
-        eventIndex: 0,
-        sessionId,
-      })
-      return
-    }
+    const prepared = prepareVisualization(sql, statements, {
+      getLiveDatabase,
+      getActiveDatabaseId,
+    })
     clearTimer()
     const sessionId = get().sessionId + 1
+
+    if (prepared.status !== 'ready' || prepared.trace === null) {
+      set({
+        trace: null,
+        activeBlockId: null,
+        playing: false,
+        status: prepared.status,
+        unavailableReasons: prepared.unavailableReasons,
+        validation: null,
+        actualRowCount: prepared.actualRowCount,
+        databaseId: prepared.databaseId,
+        viewState: emptyViewState(),
+        finished: false,
+        eventIndex: 0,
+        sessionId,
+      })
+      return
+    }
+
     set({
-      trace: outcome.simulation.trace,
+      trace: prepared.trace,
       activeBlockId: null,
       eventIndex: 0,
       playing: false,
       viewState: foldEvents(
-        outcome.simulation.trace.events,
+        prepared.trace.events,
         0,
-        rootBlockIdOf(outcome.simulation.trace),
+        rootBlockIdOf(prepared.trace),
       ),
-      finished: playbackFinished(0, outcome.simulation.trace.events.length),
+      finished: playbackFinished(0, prepared.trace.events.length),
       sessionId,
       status: 'ready',
       unavailableReasons: [],
-      validation: outcome.validation,
-      actualRowCount:
-        outcome.simulation.trace.dml?.affectedRowCount ??
-        (outcome.simulation.trace.ddl !== undefined ? 0 : outcome.execution?.values.length ?? null),
-      databaseId,
+      validation: prepared.validation,
+      actualRowCount: prepared.actualRowCount,
+      databaseId: prepared.databaseId,
     })
   },
 
@@ -342,21 +223,13 @@ export const useVisualizationStore = create<VisualizationState>()((set, get) => 
     const resolved =
       blockId !== null && nestedBlockOf(state.trace, blockId) === null ? null : blockId
     const sessionId = state.sessionId + 1
-    const next: VisualizationState = {
-      ...state,
-      activeBlockId: resolved,
-      eventIndex: 0,
-      playing: false,
-      finished: false,
-      sessionId,
-    }
     set({
       activeBlockId: resolved,
       eventIndex: 0,
       playing: false,
-      finished: playbackFinished(0, timelineOf(next).length),
+      finished: playbackFinished(0, timelineOf(state.trace, resolved).length),
       sessionId,
-      viewState: viewAt(next, 0),
+      viewState: viewAt(state.trace, resolved, 0),
     })
   },
 
@@ -397,7 +270,7 @@ export const useVisualizationStore = create<VisualizationState>()((set, get) => 
   play: () => {
     const state = get()
     if (state.trace === null) return
-    const last = timelineOf(state).length - 1
+    const last = timelineOf(state.trace, state.activeBlockId).length - 1
     if (last < 0) {
       clearTimer()
       set({ eventIndex: 0, playing: false, finished: false, viewState: emptyViewState() })
@@ -405,7 +278,12 @@ export const useVisualizationStore = create<VisualizationState>()((set, get) => 
     }
     if (state.eventIndex >= last) {
       // Replay from the beginning when playing after finishing.
-      set({ eventIndex: 0, playing: true, finished: false, viewState: viewAt(state, 0) })
+      set({
+        eventIndex: 0,
+        playing: true,
+        finished: false,
+        viewState: viewAt(state.trace, state.activeBlockId, 0),
+      })
     } else {
       set({ playing: true })
     }
@@ -425,8 +303,8 @@ export const useVisualizationStore = create<VisualizationState>()((set, get) => 
     set({
       eventIndex: 0,
       playing: false,
-      finished: playbackFinished(0, timelineOf(state).length),
-      viewState: viewAt(state, 0),
+      finished: playbackFinished(0, timelineOf(state.trace, state.activeBlockId).length),
+      viewState: viewAt(state.trace, state.activeBlockId, 0),
       sessionId,
     })
   },
@@ -434,14 +312,14 @@ export const useVisualizationStore = create<VisualizationState>()((set, get) => 
   next: () => {
     const state = get()
     if (state.trace === null) return
-    const last = timelineOf(state).length - 1
+    const last = timelineOf(state.trace, state.activeBlockId).length - 1
     const nextIndex = Math.max(0, Math.min(state.eventIndex + 1, last))
     clearTimer()
     set({
       eventIndex: nextIndex,
       playing: false,
       finished: playbackFinished(nextIndex, last + 1),
-      viewState: viewAt(state, nextIndex),
+      viewState: viewAt(state.trace, state.activeBlockId, nextIndex),
     })
   },
 
@@ -449,34 +327,34 @@ export const useVisualizationStore = create<VisualizationState>()((set, get) => 
     const state = get()
     if (state.trace === null) return
     const previousIndex = Math.max(state.eventIndex - 1, 0)
-    const last = timelineOf(state).length - 1
+    const last = timelineOf(state.trace, state.activeBlockId).length - 1
     clearTimer()
     set({
       eventIndex: previousIndex,
       playing: false,
       finished: playbackFinished(previousIndex, last + 1),
-      viewState: viewAt(state, previousIndex),
+      viewState: viewAt(state.trace, state.activeBlockId, previousIndex),
     })
   },
 
   seek: (eventIndex) => {
     const state = get()
     if (state.trace === null) return
-    const last = timelineOf(state).length - 1
+    const last = timelineOf(state.trace, state.activeBlockId).length - 1
     const clamped = Math.max(0, Math.min(Math.trunc(eventIndex), last))
     clearTimer()
     set({
       eventIndex: clamped,
       playing: false,
       finished: playbackFinished(clamped, last + 1),
-      viewState: viewAt(state, clamped),
+      viewState: viewAt(state.trace, state.activeBlockId, clamped),
     })
   },
 
   seekToStage: (stage) => {
     const state = get()
     if (state.trace === null) return
-    const index = timelineOf(state).findIndex(
+    const index = timelineOf(state.trace, state.activeBlockId).findIndex(
       (event) => event.type === 'STAGE_COMPLETED' && event.stage === stage,
     )
     if (index < 0) return
@@ -486,14 +364,14 @@ export const useVisualizationStore = create<VisualizationState>()((set, get) => 
   jumpToEnd: () => {
     const state = get()
     if (state.trace === null) return
-    const last = timelineOf(state).length - 1
+    const last = timelineOf(state.trace, state.activeBlockId).length - 1
     const eventIndex = Math.max(0, last)
     clearTimer()
     set({
       eventIndex,
       playing: false,
       finished: playbackFinished(eventIndex, last + 1),
-      viewState: viewAt(state, eventIndex),
+      viewState: viewAt(state.trace, state.activeBlockId, eventIndex),
     })
   },
 
@@ -507,7 +385,7 @@ export const useVisualizationStore = create<VisualizationState>()((set, get) => 
   tick: () => {
     const state = get()
     if (!state.playing || state.trace === null) return
-    const last = timelineOf(state).length - 1
+    const last = timelineOf(state.trace, state.activeBlockId).length - 1
     if (state.eventIndex >= last) {
       clearTimer()
       set({ playing: false, finished: playbackFinished(state.eventIndex, last + 1) })
@@ -517,7 +395,7 @@ export const useVisualizationStore = create<VisualizationState>()((set, get) => 
     set({
       eventIndex: nextIndex,
       finished: playbackFinished(nextIndex, last + 1),
-      viewState: viewAt(state, nextIndex),
+      viewState: viewAt(state.trace, state.activeBlockId, nextIndex),
     })
     scheduleNextTick(get, set, state.sessionId)
   },

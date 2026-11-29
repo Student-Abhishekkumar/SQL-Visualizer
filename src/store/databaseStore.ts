@@ -4,7 +4,8 @@ import type {
   DatabaseSchema,
   DatabaseStatus,
 } from '../types/database'
-import type { QueryExecutionResult, StatementType } from '../types/query'
+import type { QueryExecutionResult } from '../types/query'
+import { executeQuery } from '../application/sql/executeQuery'
 import {
   createDatabase as createManagedDatabase,
   deleteDatabase as deleteManagedDatabase,
@@ -26,8 +27,6 @@ import {
   type SqlJsConfig,
 } from '../services/database/databaseManager'
 import { getDatabaseSchema } from '../services/database/schemaService'
-import { SqlExecutionError, hasExecutableSql } from '../services/database/sqliteService'
-import { isMutatingStatementType } from '../services/sql/statementTypes'
 import { resetVisualizationForDatabaseSwitch } from './visualizationReset'
 
 /**
@@ -117,154 +116,26 @@ export const useDatabaseStore = create<DatabaseState>()((set, get) => ({
   },
 
   execute: async (sql) => {
-    const startedAt = performance.now()
-    const databaseId = getActiveDatabaseId() ?? undefined
+    const outcome = await executeQuery(sql, {
+      getLiveDatabase,
+      getActiveDatabaseId,
+      persistActiveDatabase,
+      onStart: () => set({ isExecuting: true }),
+      isLive: (db) => getLiveDatabase() === db,
+      refreshWorkspace: () => {
+        get().refreshSchema()
+        set({ databases: [...getDatabases()] })
+      },
+    })
 
-    if (!hasExecutableSql(sql)) {
-      const result: QueryExecutionResult = {
-        success: false,
-        query: sql,
-        columns: [],
-        rows: [],
-        rowCount: 0,
-        executionTime: performance.now() - startedAt,
-        statementType: 'UNKNOWN' as StatementType,
-        statements: [],
-        databaseId,
-        error: 'No SQL statement to execute. Write a query or pick an example first.',
-        committed: false,
-        rolledBack: false,
-        persistencePending: false,
-      }
-      set({ lastResult: result })
-      return result
+    if (!outcome.finish) {
+      if (outcome.publish) set({ lastResult: outcome.result })
+    } else if (outcome.publish) {
+      set({ isExecuting: false, lastResult: outcome.result })
+    } else {
+      set({ isExecuting: false })
     }
-
-    const db = getLiveDatabase()
-    if (!db) {
-      const result: QueryExecutionResult = {
-        success: false,
-        query: sql,
-        columns: [],
-        rows: [],
-        rowCount: 0,
-        executionTime: performance.now() - startedAt,
-        statementType: 'UNKNOWN' as StatementType,
-        statements: [],
-        databaseId,
-        error: 'No database is open. Create or open one from the database selector.',
-        committed: false,
-        rolledBack: false,
-        persistencePending: false,
-      }
-      set({ lastResult: result })
-      return result
-    }
-
-    set({ isExecuting: true })
-    try {
-      const statements = db.executeBatch(sql)
-      const executionTime = performance.now() - startedAt
-
-      const primary =
-        statements.find((statement) => statement.hasResultSet) ??
-        statements[statements.length - 1] ??
-        null
-
-      const result: QueryExecutionResult = {
-        success: true,
-        query: sql,
-        columns: primary?.columns ?? [],
-        rows: primary?.rows ?? [],
-        rowCount: primary?.rowCount ?? 0,
-        executionTime,
-        statementType: statements[0]?.statementType ?? 'UNKNOWN',
-        statements,
-        databaseId,
-        committed: true,
-        rolledBack: false,
-        persistencePending: false,
-      }
-
-      // Persist schema-affecting/data changes and refresh the explorer.
-      const mutating = statements.some((statement) =>
-        isMutatingStatementType(statement.statementType),
-      )
-      if (mutating) {
-        let persistenceError: string | null = null
-        try {
-          const persisted = await persistActiveDatabase(db)
-          if (!persisted) persistenceError = 'The database snapshot could not be saved.'
-        } catch (error) {
-          persistenceError = messageOf(error, 'The database snapshot could not be saved.')
-        }
-
-        // Refresh committed schema even when durable persistence fails.
-        if (getLiveDatabase() === db) {
-          get().refreshSchema()
-          set({ databases: [...getDatabases()] })
-        }
-
-        if (persistenceError !== null) {
-          const pending: QueryExecutionResult = {
-            ...result,
-            success: false,
-            committed: true,
-            rolledBack: false,
-            persistencePending: true,
-            persistenceError,
-            error: `SQLite committed, but persistence failed: ${persistenceError} The committed changes remain in memory and can be saved by retrying persistence.`,
-          }
-          if (getLiveDatabase() === db) {
-            set({ isExecuting: false, lastResult: pending })
-          } else {
-            set({ isExecuting: false })
-          }
-          return pending
-        }
-      }
-
-      // A database switch during execution must not surface this result
-      // in the new database's workspace.
-      if (getLiveDatabase() === db) {
-        set({ isExecuting: false, lastResult: result })
-      } else {
-        set({ isExecuting: false })
-      }
-      return result
-    } catch (error) {
-      const executionTime = performance.now() - startedAt
-      const sqliteError = error instanceof SqlExecutionError ? error : null
-      const message = sqliteError
-        ? sqliteError.message
-        : error instanceof Error
-          ? error.message
-          : String(error)
-
-      const rolledBack = sqliteError?.rolledBack === true
-      const result: QueryExecutionResult = {
-        success: false,
-        query: sql,
-        columns: [],
-        rows: [],
-        rowCount: 0,
-        executionTime,
-        statementType: 'UNKNOWN' as StatementType,
-        statements: [],
-        databaseId,
-        error: sqliteError?.rollbackError ?? (rolledBack ? `Batch rolled back: ${message}` : message),
-        errorStatementIndex: sqliteError?.statementIndex,
-        committed: false,
-        rolledBack,
-        persistencePending: false,
-      }
-      if (getLiveDatabase() === db) {
-        set({ isExecuting: false, lastResult: result })
-      } else {
-        set({ isExecuting: false })
-      }
-      return result
-    }
+    return outcome.result
   },
 
   refreshSchema: () => {

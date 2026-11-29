@@ -22,7 +22,7 @@
  */
 
 import type { Expression, QueryStructure } from './astInterpreter'
-import type { TableData } from './simulator'
+import type { TableData } from './tableData'
 
 export interface CorrelationFinding {
   correlated: boolean

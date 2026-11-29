@@ -17,7 +17,6 @@ import { buildSqlDump } from './databaseDump'
 import {
   getDatabaseSchema,
   getSchemaStats,
-  quoteIdentifier,
 } from './schemaService'
 import { SQLiteDatabase, loadSqlJs } from './sqliteService'
 import {
@@ -141,13 +140,6 @@ export function getActiveDatabase(): DatabaseInfo | null {
 
 /** Cached metadata for every known database, most recently used first. */
 export function getDatabases(): readonly DatabaseInfo[] {
-  return databases
-}
-
-/** Re-read metadata records from persistence into memory. */
-export async function refreshDatabases(): Promise<DatabaseInfo[]> {
-  const records = await loadDatabaseRecords()
-  databases = records
   return databases
 }
 
@@ -641,14 +633,6 @@ export async function exportDatabaseSql(
   }
 }
 
-/** Persisted bytes for a database without opening it as live. */
-export async function getDatabaseSnapshot(id: string): Promise<Uint8Array | null> {
-  if (id === activeDatabaseId && liveDatabase !== null) {
-    return liveDatabase.exportSnapshot()
-  }
-  return loadDatabaseSnapshot(id)
-}
-
 // -------------------------------- Helpers ---------------------------------
 
 /** Validate a user-supplied database name; returns the trimmed name. */
@@ -721,12 +705,6 @@ export function hasSqliteHeader(bytes: Uint8Array): boolean {
     if (bytes[index] !== SQLITE_HEADER.charCodeAt(index)) return false
   }
   return true
-}
-
-/** Human-readable table list, used in confirmation copy. */
-export function describeTables(schema: DatabaseSchema): string {
-  if (schema.tables.length === 0) return 'no tables'
-  return schema.tables.map((table) => quoteIdentifier(table.name)).join(', ')
 }
 
 /** Close the live connection but keep metadata (tests / hot reload). */

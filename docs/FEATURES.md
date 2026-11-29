@@ -302,7 +302,8 @@ The visualization workspace distinguishes `idle`, `ready`, `unsupported` and `un
 - **Single user.** Concurrent editing from multiple tabs is not coordinated.
 - **No sharing or export of traces.** The canvas can be inspected and recorded manually, but there is
   no built-in share link or image/video export.
-- **No hosted demo.** Run the project locally with `npm run dev`.
+- **Hosted demo.** Try the production build at <https://sql-visualizer-lime.vercel.app>, or run the
+  project locally with `npm run dev`.
 - **No guided exercises.** Stage explanations and knowledge checks exist; a full exercise flow does
   not.
 - **Educational model, not a query planner.** The simulator models logical stages only; it does not

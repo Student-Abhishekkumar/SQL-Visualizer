@@ -3,8 +3,6 @@
  * the UI and (in Stage 2) the visualization engine.
  */
 
-import type { VisualizationTrace } from './visualization'
-
 /** Coarse-grained classification of a single SQL statement. */
 export type StatementType =
   | 'SELECT'
@@ -84,11 +82,6 @@ export interface QueryExecutionResult {
   persistencePending?: boolean
   /** Persistence-specific failure after a successful SQLite commit. */
   persistenceError?: string
-  /**
-   * Stage 2 hook: the visualization engine will attach an execution
-   * trace here. Stage 1 never populates it.
-   */
-  visualization?: VisualizationTrace | null
 }
 
 /** A single entry in the query history list (results are not stored). */

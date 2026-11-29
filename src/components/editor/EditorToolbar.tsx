@@ -11,7 +11,7 @@ import {
 } from 'lucide-react'
 import { Button } from '../common/Button'
 import { Modal } from '../common/Modal'
-import { EXAMPLE_QUERIES } from './exampleQueries'
+import { EXAMPLE_QUERIES } from '../../domain/examples/exampleQueries'
 import { useDatabaseStore } from '../../store/databaseStore'
 import {
   EXAMPLE_DATABASE_DESCRIPTION,

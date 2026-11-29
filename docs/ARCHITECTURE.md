@@ -76,6 +76,7 @@ flowchart TD
 |:---|:---|:---|
 | WASM engine | Load `sql.js`, execute statements, return columns, values, row counts, modified counts and timings. | `src/services/database/sqliteService.ts` |
 | Database manager | Own the active SQLite instance, serialize/restore database bytes, and manage per-database lifecycle. | `src/services/database/databaseManager.ts` |
+| Execution use case | Execute a batch, persist committed mutations and decide whether the result may be published. | `src/application/sql/executeQuery.ts` |
 | Database store | Expose open/create/import/export/reset/execute actions to the UI and keep cached metadata in sync. | `src/store/databaseStore.ts` |
 | Persistence | Store database metadata, SQLite bytes, active database id, history and saved queries. | `src/services/persistence/persistenceService.ts` |
 
@@ -89,8 +90,9 @@ workspace.
 
 ## Visualization path
 
-`visualizationStore.visualize()` orchestrates the pipeline without touching the normal query
-execution state:
+`application/visualization/prepareVisualization.ts` orchestrates the pipeline without touching the
+normal query execution state. `visualizationStore.visualize()` applies the prepared result and
+resets playback:
 
 1. **Parse and classify** one statement with `node-sql-parser`. `SELECT` (including compounds) uses the SELECT interpreter; supported `INSERT`, `UPDATE` and `DELETE` use the DML classifier; supported `CREATE TABLE`, `ALTER TABLE`, `DROP TABLE`, `CREATE INDEX` and `DROP INDEX` use the DDL classifier. A dedicated conservative lexer handles SQLite `DROP INDEX`, which the installed parser does not accept.
 2. **Interpret** the AST into a typed query, mutation or schema structure. Unsupported constructs are collected as
@@ -108,10 +110,12 @@ execution state:
 | Interpret | `src/services/visualization/astInterpreter.ts` | `QueryStructure` plus unsupported reasons |
 | Analyze | `src/services/visualization/capabilityAnalyzer.ts` | Stages, detected constructs, warnings |
 | Simulate | `src/services/visualization/simulator.ts` | Immutable snapshots and event trace |
-| Validate | `src/services/visualization/validation.ts` | Parity result against SQLite |
+| Compare | `src/services/visualization/parity.ts` | Ordered/unordered parity result against SQLite |
+| Validate | `src/services/visualization/validation.ts` | Table reads, nested-block validation and the simulate-then-execute pipeline |
 | Layout | `src/services/visualization/graphBuilder.ts` | Nodes, edges, sockets and coordinates |
 | Inspect | `src/services/visualization/nodeInspection.ts` | Tab data, row previews, nested inputs |
-| Playback | `src/store/visualizationStore.ts` | Folded view state for the current event |
+| Playback | `src/application/visualization/playback.ts` | Pure event folding, timelines and dwell time |
+| Store | `src/store/visualizationStore.ts` | Timer, cursor and folded state for the current event |
 | Render | `src/components/visualization/**` | Canvas, table, inspector and explanations |
 
 ### Stage semantics
@@ -308,8 +312,9 @@ never altered to make validation pass. DML uses a complete final-table compariso
 ## Playback and synchronization
 
 The trace is immutable. Playback only changes an event index, so seeking backward and forward is
-deterministic and cheap. `visualizationStore` folds events up to the current index into a
-`VisualizationViewState` (active stage, current snapshot, completed stages, finished flag).
+deterministic and cheap. `application/visualization/playback.ts` folds events up to the current
+index into a `VisualizationViewState` (active stage, current snapshot, completed stages, finished
+flag). `visualizationStore` owns only the timer, cursor and block selection.
 
 That single view state drives:
 
@@ -458,11 +463,18 @@ Unsupported SELECT, DML and DDL forms still execute normally through Run; Visual
 ## Source map
 
 ```text
+src/application/
+├─ sql/             query execution use case
+└─ visualization/   visualization preparation and pure playback logic
+
+src/domain/
+└─ examples/        non-UI example query data
+
 src/services/
 ├─ database/        sql.js wrapper, multi-database manager, seed data, templates
 ├─ sql/             parser wrapper and SQL formatter
-├─ visualization/   interpreter, analyzer, simulator, validation, graph layout,
-│                   inspection, explanations, window geometry
+├─ visualization/   interpreter, analyzer, simulator, parity, validation,
+│                   graph layout, inspection, explanations, window geometry
 └─ persistence/     IndexedDB storage and legacy migration
 
 src/components/visualization/
@@ -477,13 +489,17 @@ src/components/visualization/
 
 ## Where to start reading
 
-- **Execution:** `src/services/database/sqliteService.ts` and `src/store/databaseStore.ts`
+- **Execution:** `src/application/sql/executeQuery.ts`, `src/services/database/sqliteService.ts`
+  and `src/store/databaseStore.ts`
 - **Simulation:** `src/services/visualization/simulator.ts`, starting at `simulateQuery`
 - **Query blocks and dependencies:** `src/services/visualization/queryBlocks.ts`,
   `correlation.ts` and `graphBuilder.ts`
-- **Validation:** `src/services/visualization/validation.ts`, starting at `simulateAndValidate`
+- **Visualization preparation:** `src/application/visualization/prepareVisualization.ts`
+- **Validation and parity:** `src/services/visualization/validation.ts`, starting at
+  `simulateAndValidate`, and `parity.ts`
 - **Canvas:** `src/services/visualization/graphBuilder.ts` and `src/components/visualization/flow/FlowCanvas.tsx`
-- **Playback:** `src/store/visualizationStore.ts`, starting at `foldEvents`
+- **Playback:** `src/application/visualization/playback.ts` and
+  `src/store/visualizationStore.ts`
 - **Inspector:** `src/components/visualization/flow/FloatingNodeInspector.tsx`,
   `src/components/visualization/VisualizationWorkspace.tsx` and
   `src/services/visualization/floatingWindow.ts`

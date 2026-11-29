@@ -29,7 +29,7 @@ import {
   type ColumnMeta,
   type SqliteAffinity,
 } from './sqliteAffinity'
-import { compareSimulationWithSqlite } from './validation'
+import { compareSimulationWithSqlite } from './parity'
 import type {
   DmlColumnMapping,
   DmlTraceInfo,
