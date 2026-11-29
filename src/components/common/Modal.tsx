@@ -98,9 +98,14 @@ export function Modal({
       }
     }
 
+    // Keep the page behind the dialog from scrolling on touch devices.
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+
     document.addEventListener('keydown', onKeyDown)
     return () => {
       document.removeEventListener('keydown', onKeyDown)
+      document.body.style.overflow = previousOverflow
       if (previousFocus?.isConnected === true) {
         previousFocus.focus({ preventScroll: true })
       }

@@ -125,6 +125,11 @@ export function SQLEditorSurface({ value, onChange, onRun }: SQLEditorSurfacePro
           automaticLayout: true,
           wordWrap: 'on',
           tabSize: 2,
+          // Keep the editor keyboard-friendly: Tab moves focus like any other
+          // control instead of trapping the user in the editor. Ctrl+M is
+          // Monaco's built-in toggle for Tab indentation.
+          tabFocusMode: true,
+          ariaLabel: 'SQL query editor',
           renderLineHighlight: 'line',
           padding: { top: 12, bottom: 12 },
           lineNumbersMinChars: 3,

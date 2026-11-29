@@ -12,6 +12,7 @@ import {
   Sun,
 } from 'lucide-react'
 import { useUIStore } from '../../store/uiStore'
+import { markWorkspaceEntry } from '../../app/workspaceEntry'
 import { themeMode } from '../../theme/themes'
 import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion'
 import { ThemeRail } from './ThemeRail'
@@ -267,6 +268,8 @@ export function HomePage({ onEnter, onWarm }: HomePageProps) {
     // Let modified clicks (new tab/window) behave natively.
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     event.preventDefault()
+    // The workspace takes focus once it mounts; see MainLayout.
+    markWorkspaceEntry()
     if (warmTimerRef.current !== null) {
       window.clearTimeout(warmTimerRef.current)
       warmTimerRef.current = null

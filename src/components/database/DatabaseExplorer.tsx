@@ -23,15 +23,15 @@ export function DatabaseExplorer() {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex items-center justify-between px-3 pb-1 pt-2">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+        <h2 className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
           Database Explorer
-        </span>
+        </h2>
         <div className="flex items-center gap-0.5">
           <Tooltip label="Manage databases" align="end">
             <button
               onClick={() => setManagerOpen(true)}
               aria-label="Manage databases"
-              className="rounded p-1 text-text-muted transition-colors hover:bg-surface-2 hover:text-text-primary"
+              className="flex size-6.5 items-center justify-center rounded text-text-muted transition-colors hover:bg-surface-2 hover:text-text-primary"
             >
               <Settings2 className="size-3.5" />
             </button>
@@ -40,7 +40,7 @@ export function DatabaseExplorer() {
             <button
               onClick={refreshSchema}
               aria-label="Refresh database schema"
-              className="rounded p-1 text-text-muted transition-colors hover:bg-surface-2 hover:text-text-primary"
+              className="flex size-6.5 items-center justify-center rounded text-text-muted transition-colors hover:bg-surface-2 hover:text-text-primary"
             >
               <RefreshCw className="size-3.5" />
             </button>
@@ -82,7 +82,7 @@ export function DatabaseExplorer() {
               <button
                 type="button"
                 onClick={() => setManagerOpen(true)}
-                className="mt-2 inline-flex items-center gap-1 rounded-md border border-border bg-surface-3 px-2 py-1 text-[11px] font-medium text-text-secondary transition-colors hover:border-border-strong hover:text-text-primary"
+                className="mt-2 inline-flex min-h-6 items-center gap-1 rounded-md border border-border bg-surface-3 px-2 py-1 text-[11px] font-medium text-text-secondary transition-colors hover:border-border-strong hover:text-text-primary"
               >
                 <Plus className="size-3" aria-hidden />
                 Create database

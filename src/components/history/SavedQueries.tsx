@@ -47,14 +47,14 @@ export function SavedQueries() {
   return (
     <div className="flex flex-col">
       <div className="flex items-center justify-between px-3 pb-1 pt-2">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+        <h2 className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
           Saved Queries
-        </span>
+        </h2>
         <button
           onClick={() => setSaveOpen(true)}
           aria-label="Save current query"
           title="Save current query"
-          className="rounded p-1 text-text-muted transition-colors hover:bg-surface-2 hover:text-text-primary"
+          className="flex size-6.5 items-center justify-center rounded text-text-muted transition-colors hover:bg-surface-2 hover:text-text-primary"
         >
           <Plus className="size-3.5" />
         </button>

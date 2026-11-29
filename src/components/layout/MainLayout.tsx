@@ -17,6 +17,7 @@ import { useUIStore } from '../../store/uiStore'
 import { useSQLExecution } from '../../hooks/useSQLExecution'
 import { splitStatements } from '../../utils/queryHelpers'
 import { formatSQL } from '../../services/sql/sqlFormatter'
+import { consumeWorkspaceEntry } from '../../app/workspaceEntry'
 
 /**
  * Main workspace shell.
@@ -50,6 +51,16 @@ export function MainLayout() {
   const mainRef = useRef<HTMLDivElement>(null)
 
   const activeDatabase = databases.find((database) => database.id === activeDatabaseId) ?? null
+
+  // Arriving from the homepage is a view change: land focus on the workspace
+  // heading so keyboard and screen reader users start in the new page. Direct
+  // loads of #/app do not set the flag and keep their natural focus.
+  useEffect(() => {
+    if (!consumeWorkspaceEntry()) return
+    // Never steal focus if the visitor already moved it during boot.
+    if (document.activeElement !== document.body) return
+    document.getElementById('workspace-title')?.focus({ preventScroll: true })
+  }, [])
 
   // Ctrl/Cmd+Shift+M toggles Query/Canvas. Chosen because Monaco does not
   // bind it, so the shortcut is safe even while the editor is focused.
@@ -111,6 +122,9 @@ export function MainLayout() {
 
   return (
     <div className="app-shell flex h-full flex-col overflow-hidden bg-bg text-text-primary">
+      <h1 id="workspace-title" tabIndex={-1} className="sr-only outline-none">
+        SQL Visualizer workspace
+      </h1>
       <a
         href="#main-workspace"
         className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-accent focus:px-3 focus:py-1.5 focus:text-[13px] focus:font-medium focus:text-accent-ink"

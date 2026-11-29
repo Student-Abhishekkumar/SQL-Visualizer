@@ -5,6 +5,7 @@ import { ErrorState } from '../components/common/ErrorState'
 import { AppLoadingScreen } from '../components/common/AppLoadingScreen'
 import { HomePage } from '../components/home/HomePage'
 import { WebsiteEntranceGate } from '../components/home/WebsiteEntranceGate'
+import { HomeErrorBoundary } from '../components/home/HomeErrorBoundary'
 import { useHashRoute } from './useHashRoute'
 import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion'
 import { useDatabaseStore } from '../store/databaseStore'
@@ -94,9 +95,11 @@ export function App() {
   return (
     <ThemeProvider>
       {route === 'home' ? (
-        <WebsiteEntranceGate>
-          <HomePage onEnter={() => navigate('app')} onWarm={boot} />
-        </WebsiteEntranceGate>
+        <HomeErrorBoundary>
+          <WebsiteEntranceGate>
+            <HomePage onEnter={() => navigate('app')} onWarm={boot} />
+          </WebsiteEntranceGate>
+        </HomeErrorBoundary>
       ) : status === 'error' ? (
         <div className="h-full bg-bg">
           <ErrorState

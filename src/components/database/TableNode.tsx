@@ -27,7 +27,7 @@ export function TableNode({ table, onOpenSchema }: TableNodeProps) {
         </button>
         <button
           onClick={() => onOpenSchema(table.name)}
-          className="flex min-w-0 flex-1 items-center gap-2 text-left"
+          className="flex min-h-6 min-w-0 flex-1 items-center gap-2 py-0.5 text-left"
           title={`View schema of ${table.name}`}
         >
           <Table2 className="size-3.5 shrink-0 text-accent/80" />

@@ -50,9 +50,9 @@ export function QueryHistory({ onClearRequest }: QueryHistoryProps) {
   return (
     <div className="flex min-h-[120px] flex-1 flex-col">
       <div className="flex items-center justify-between px-3 pb-1 pt-2">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+        <h2 className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
           Query History
-        </span>
+        </h2>
         <div className="flex items-center gap-0.5">
           {history.length > 0 && (
             <>
@@ -60,7 +60,7 @@ export function QueryHistory({ onClearRequest }: QueryHistoryProps) {
                 type="button"
                 onClick={() => setScope('current')}
                 aria-pressed={scope === 'current'}
-                className={`rounded px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-wide transition-colors ${
+                className={`min-h-6 rounded px-2 py-1 text-[10px] font-medium uppercase tracking-wide transition-colors ${
                   scope === 'current'
                     ? 'bg-accent-soft text-accent'
                     : 'text-text-muted hover:text-text-secondary'
@@ -72,7 +72,7 @@ export function QueryHistory({ onClearRequest }: QueryHistoryProps) {
                 type="button"
                 onClick={() => setScope('all')}
                 aria-pressed={scope === 'all'}
-                className={`rounded px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-wide transition-colors ${
+                className={`min-h-6 rounded px-2 py-1 text-[10px] font-medium uppercase tracking-wide transition-colors ${
                   scope === 'all'
                     ? 'bg-accent-soft text-accent'
                     : 'text-text-muted hover:text-text-secondary'
@@ -84,7 +84,7 @@ export function QueryHistory({ onClearRequest }: QueryHistoryProps) {
                 onClick={onClearRequest}
                 aria-label="Clear query history"
                 title="Clear all history"
-                className="ml-0.5 rounded p-1 text-text-muted transition-colors hover:bg-surface-2 hover:text-danger"
+                className="ml-0.5 flex size-6.5 items-center justify-center rounded text-text-muted transition-colors hover:bg-surface-2 hover:text-danger"
               >
                 <Trash2 className="size-3.5" />
               </button>

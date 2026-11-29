@@ -1,4 +1,4 @@
-import type { KeyboardEvent, ReactNode } from 'react'
+import { useId, type KeyboardEvent, type ReactNode } from 'react'
 
 export interface TabDefinition {
   id: string
@@ -13,6 +13,8 @@ interface TabsProps {
   onChange: (id: string) => void
   className?: string
   ariaLabel?: string
+  /** Shared with the owning panel so tabs and tabpanels can reference each other. */
+  idPrefix?: string
 }
 
 /** Segmented tab strip used by the results panel. */
@@ -22,7 +24,10 @@ export function Tabs({
   onChange,
   className = '',
   ariaLabel = 'Views',
+  idPrefix,
 }: TabsProps) {
+  const generatedPrefix = useId()
+  const prefix = idPrefix ?? generatedPrefix
   const activeIndex = tabs.findIndex((tab) => tab.id === active)
 
   /** Roving arrow-key navigation, with automatic activation like native tabs. */
@@ -57,8 +62,10 @@ export function Tabs({
           <button
             key={tab.id}
             type="button"
+            id={`${prefix}-tab-${tab.id}`}
             role="tab"
             aria-selected={isActive}
+            aria-controls={isActive ? `${prefix}-panel-${tab.id}` : undefined}
             tabIndex={isFocusable ? 0 : -1}
             onKeyDown={(event) => handleKeyDown(event, index)}
             onClick={() => onChange(tab.id)}

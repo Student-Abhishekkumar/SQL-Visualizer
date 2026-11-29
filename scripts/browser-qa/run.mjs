@@ -254,7 +254,7 @@ async function checkpointA(page, report) {
   }))()`)
   check('A', 'application renders (no blank screen)', basics.rootChildren > 0 && basics.bodyLength > 100, `root children ${basics.rootChildren}`)
   check('A', 'boot splash removed after hydration', basics.splashPresent === false)
-  check('A', 'document title is correct', basics.title === 'SQL Visualizer', basics.title)
+  check('A', 'document title is correct', basics.title === 'SQL Visualizer — Interactive SQL playground', basics.title)
   check('A', 'dev bridge installed', basics.bridge === true)
   check('A', 'starter database exists and is active', basics.databases.length > 0 && basics.activeId !== null, JSON.stringify(basics.databases))
 

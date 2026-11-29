@@ -22,6 +22,14 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     root.querySelectorAll<HTMLElement>('#boot-splash').forEach((splash) => {
       splash.dataset.theme = mode
     })
+    // Match the browser chrome (mobile address bar, task switcher) to the
+    // active palette. Read after the data-theme write so the computed value
+    // belongs to the theme the visitor just picked.
+    const themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
+    if (themeColor !== null) {
+      const background = getComputedStyle(root).getPropertyValue('--bg').trim()
+      if (background !== '') themeColor.content = background
+    }
   }, [theme, mode, reducedEffects])
 
   return <>{children}</>

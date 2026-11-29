@@ -327,6 +327,19 @@ describe('viewport-aware camera', () => {
     expect(camera.zoom).toBe(1)
   })
 
+  it('anchors the left edge when a readable zoom floor overflows a phone', () => {
+    const wide = [
+      { x: 0, y: 0, width: 248, height: 152 },
+      { x: 344, y: 0, width: 260, height: 128 },
+      { x: 666, y: 0, width: 236, height: 54 },
+    ]
+    const phone = { ...viewport, width: 320, height: 568 }
+    const camera = initialFlowLayout(wide, phone, { minReadableZoom: 0.62 })!
+    const bounds = measureFlowFitBounds(wide)!
+    expect(camera.zoom).toBeCloseTo(0.62, 5)
+    expect(camera.panX + bounds.left * camera.zoom).toBeCloseTo(30, 5)
+  })
+
   it('centres negative coordinates without changing them', () => {
     const boxes = [
       { x: -600, y: -200, width: 200, height: 100 },

@@ -252,10 +252,6 @@ export function EditorToolbar({
         {examplesOpen && (
           <div
             ref={examplesListRef}
-            role="listbox"
-            aria-label="Example queries"
-            id="example-query-listbox"
-            onKeyDown={handleExamplesListKeyDown}
             style={{
               position: 'fixed',
               left: dropdownPosition.left,
@@ -265,32 +261,41 @@ export function EditorToolbar({
             }}
             className="z-40 overflow-y-auto rounded-lg border border-border bg-surface-2 p-1 shadow-xl"
           >
-            {EXAMPLE_QUERIES.map((example) => (
-              <button
-                key={example.id}
-                role="option"
-                aria-selected={false}
-                onClick={() => {
-                  onLoadExample(example.sql)
-                  setExamplesOpen(false)
-                }}
-                className="block min-h-11 w-full rounded-md px-3 py-2 text-left transition-colors hover:bg-surface-3"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="text-[13px] font-medium text-text-primary">
-                    {example.title}
+            {/* A listbox may only contain options, so the "Example Database"
+                note lives beside it instead of inside it. */}
+            <div
+              role="listbox"
+              aria-label="Example queries"
+              id="example-query-listbox"
+              onKeyDown={handleExamplesListKeyDown}
+            >
+              {EXAMPLE_QUERIES.map((example) => (
+                <button
+                  key={example.id}
+                  role="option"
+                  aria-selected={false}
+                  onClick={() => {
+                    onLoadExample(example.sql)
+                    setExamplesOpen(false)
+                  }}
+                  className="block min-h-11 w-full rounded-md px-3 py-2 text-left transition-colors hover:bg-surface-3"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-[13px] font-medium text-text-primary">
+                      {example.title}
+                    </div>
+                    {example.visualizable === true && (
+                      <span className="shrink-0 rounded border border-accent/40 bg-accent-soft px-1.5 py-0.5 text-[9px] text-accent">
+                        visualizable
+                      </span>
+                    )}
                   </div>
-                  {example.visualizable === true && (
-                    <span className="shrink-0 rounded border border-accent/40 bg-accent-soft px-1.5 py-0.5 text-[9px] text-accent">
-                      visualizable
-                    </span>
-                  )}
-                </div>
-                <div className="mt-0.5 text-[11px] leading-snug text-text-muted">
-                  {example.description}
-                </div>
-              </button>
-            ))}
+                  <div className="mt-0.5 text-[11px] leading-snug text-text-muted">
+                    {example.description}
+                  </div>
+                </button>
+              ))}
+            </div>
             {!isExampleDatabase && (
               <div className="mt-1 rounded-md border border-border bg-surface px-2.5 py-2">
                 <p className="text-[10px] leading-relaxed text-text-muted">
@@ -300,7 +305,7 @@ export function EditorToolbar({
                 <button
                   type="button"
                   onClick={() => void openExampleDatabase()}
-                  className="mt-1 inline-flex items-center gap-1 rounded border border-accent/40 bg-accent-soft px-1.5 py-0.5 text-[10px] font-medium text-accent transition-colors hover:bg-accent/15"
+                  className="mt-1 inline-flex min-h-6 items-center gap-1 rounded border border-accent/40 bg-accent-soft px-2 py-1 text-[10px] font-medium text-accent transition-colors hover:bg-accent/15"
                 >
                   <Database className="size-3" aria-hidden />
                   {exampleDatabase ? 'Open Example Database' : 'Create Example Database'}

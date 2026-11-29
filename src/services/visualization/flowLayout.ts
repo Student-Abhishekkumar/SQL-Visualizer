@@ -316,9 +316,18 @@ export function fitFlowLayoutWidth(
   const availableWidth = Math.max(1, viewport.width - viewport.padding * 2)
   const scale = availableWidth / Math.max(contentWidth, 1)
   const zoom = Math.min(viewport.maxZoom, Math.max(viewport.minZoom, Math.min(scale, 1)))
+  // When a zoom floor (a phone's readable minimum) makes the graph wider than
+  // the viewport, centring would clip both ends equally and open the flow with
+  // its source node half off-screen. Anchor the overflow at the left instead,
+  // so the pipeline starts in view and panning continues to the final node.
+  const scaledWidth = contentWidth * zoom
+  const panX =
+    scaledWidth <= availableWidth
+      ? (viewport.width - scaledWidth) / 2 - left * zoom
+      : viewport.padding - bounds.left * zoom
   return {
     zoom,
-    panX: (viewport.width - contentWidth * zoom) / 2 - left * zoom,
+    panX,
     panY: WIDTH_FIT_TOP - (bounds.top - clearance) * zoom,
   }
 }

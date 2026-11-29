@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useId, useState } from 'react'
 import { CircleAlert, Info, Table2 } from 'lucide-react'
 import { Tabs } from '../common/Tabs'
 import { ResultsTable } from './ResultsTable'
@@ -35,6 +35,7 @@ export function ResultsPanel({ result, isExecuting }: ResultsPanelProps) {
     result: QueryExecutionResult | null
     tab: string
   } | null>(null)
+  const tabPrefix = useId()
 
   const autoTab = result ? (result.success ? TAB_RESULTS : TAB_MESSAGES) : TAB_RESULTS
   const activeTab = selection && selection.result === result ? selection.tab : autoTab
@@ -53,6 +54,7 @@ export function ResultsPanel({ result, isExecuting }: ResultsPanelProps) {
         <Tabs
           active={activeTab}
           ariaLabel="Results views"
+          idPrefix={tabPrefix}
           onChange={(tab) => setSelection({ result, tab })}
           tabs={[
             {
@@ -103,24 +105,45 @@ export function ResultsPanel({ result, isExecuting }: ResultsPanelProps) {
 
       <div className="min-h-0 flex-1 overflow-hidden">
         {activeTab === TAB_RESULTS && (
-          <ResultsTable
-            result={primaryStatement}
-            executedWithoutResultSet={
-              result?.success === true && primaryStatement === null
-            }
-          />
+          <div
+            role="tabpanel"
+            id={`${tabPrefix}-panel-${TAB_RESULTS}`}
+            aria-labelledby={`${tabPrefix}-tab-${TAB_RESULTS}`}
+            className="h-full min-h-0 overflow-y-auto"
+          >
+            <ResultsTable
+              result={primaryStatement}
+              executedWithoutResultSet={
+                result?.success === true && primaryStatement === null
+              }
+            />
+          </div>
         )}
         {activeTab === TAB_MESSAGES && (
-          <MessagesPanel result={result} />
+          <div
+            role="tabpanel"
+            id={`${tabPrefix}-panel-${TAB_MESSAGES}`}
+            aria-labelledby={`${tabPrefix}-tab-${TAB_MESSAGES}`}
+            className="h-full min-h-0 overflow-y-auto"
+          >
+            <MessagesPanel result={result} />
+          </div>
         )}
         {activeTab === TAB_INFO && (
-          <Suspense
-            fallback={
-              <div className="p-4 text-sm text-text-muted">Loading query information…</div>
-            }
+          <div
+            role="tabpanel"
+            id={`${tabPrefix}-panel-${TAB_INFO}`}
+            aria-labelledby={`${tabPrefix}-tab-${TAB_INFO}`}
+            className="h-full min-h-0 overflow-y-auto"
           >
-            <QueryInfo result={result} />
-          </Suspense>
+            <Suspense
+              fallback={
+                <div className="p-4 text-sm text-text-muted">Loading query information…</div>
+              }
+            >
+              <QueryInfo result={result} />
+            </Suspense>
+          </div>
         )}
       </div>
     </section>
