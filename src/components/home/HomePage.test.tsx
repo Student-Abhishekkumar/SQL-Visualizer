@@ -53,8 +53,7 @@ describe('HomePage', () => {
     render(<HomePage onEnter={() => {}} />)
     const root = document.querySelector('.home')
 
-    // The entrance still owns the screen: nothing may animate yet.
-    expect(root).toHaveAttribute('data-intro', 'settled')
+    expect(root).toHaveAttribute('data-intro', 'prelude')
 
     act(() => {
       releaseHomeIntro()
@@ -76,7 +75,6 @@ describe('HomePage', () => {
     expect(root).toHaveAttribute('data-intro', 'playing')
     expect(screen.getByRole('button', { name: /Skip intro/i })).toBeVisible()
 
-    // The sequence is not cut short: it only settles after its longest beat.
     act(() => {
       vi.advanceTimersByTime(2999)
     })

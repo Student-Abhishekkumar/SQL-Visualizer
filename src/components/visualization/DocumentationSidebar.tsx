@@ -4,17 +4,6 @@ import { Tooltip } from '../common/Tooltip'
 import type { StageSnapshot, VisualizedStage } from '../../types/visualization'
 import { ExplanationPanel } from './ExplanationPanel'
 
-/**
- * Independently togglable documentation sidebar.
- *
- * On wide workspaces it is a real flex column, so opening/closing it
- * gives the canvas the released width. On narrow containers it becomes
- * an overlay instead of squeezing the canvas. The panel stays mounted
- * while closed (only width/transform/opacity change), which preserves
- * its scroll position, the selected learning level and the knowledge
- * check answer for the lifetime of the session.
- */
-
 interface DocumentationSidebarProps {
   open: boolean
   stage: VisualizedStage | null
@@ -32,9 +21,6 @@ export function DocumentationSidebar({
   const closeRef = useRef<HTMLButtonElement>(null)
   const wasOpenRef = useRef(open)
 
-  // Keep keyboard focus sensible across the closed/open transition:
-  // - closing while focus is inside moves it back to the header toggle;
-  // - opening from the unmounted edge tab moves focus into the panel.
   useEffect(() => {
     const previous = wasOpenRef.current
     wasOpenRef.current = open
@@ -99,7 +85,6 @@ export function DocumentationSidebar({
   )
 }
 
-/** Compact edge tab that keeps the sidebar reachable while it is closed. */
 export function DocumentationEdgeTab({ onOpen }: { onOpen: () => void }) {
   return (
     <div className="absolute top-1/2 right-0 z-30 -translate-y-1/2">

@@ -8,9 +8,7 @@ interface ModalProps {
   title: ReactNode
   description?: ReactNode
   children: ReactNode
-  /** Extra width for content-heavy dialogs. */
   wide?: boolean
-  /** Widest layout for the database manager (two-column). */
   extraWide?: boolean
 }
 
@@ -33,7 +31,6 @@ function focusableElements(panel: HTMLDivElement): HTMLElement[] {
   )
 }
 
-/** Modal dialog with focus containment, Escape/backdrop close and focus restoration. */
 export function Modal({
   open,
   onClose,
@@ -59,8 +56,6 @@ export function Modal({
     const previousFocus =
       document.activeElement instanceof HTMLElement ? document.activeElement : null
 
-    // Respect an intentional autoFocus inside the dialog. Otherwise focus the
-    // first control, falling back to the titled dialog panel itself.
     if (!(document.activeElement instanceof HTMLElement) || !panel.contains(document.activeElement)) {
       const initialFocus =
         panel.querySelector<HTMLElement>('[data-modal-initial-focus]') ??
@@ -98,7 +93,6 @@ export function Modal({
       }
     }
 
-    // Keep the page behind the dialog from scrolling on touch devices.
     const previousOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
 
@@ -114,9 +108,6 @@ export function Modal({
 
   if (!open) return null
 
-  // Portalled to the document root so dialogs always paint above canvas
-  // overlays (for example the floating node inspector) regardless of where
-  // the trigger lives in the component tree.
   return createPortal(
     <div
       className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4 backdrop-blur-[2px] motion-reduce:backdrop-blur-none"

@@ -5,11 +5,6 @@ import { ResultsTable } from './ResultsTable'
 import { MessagesPanel } from './MessagesPanel'
 import type { QueryExecutionResult } from '../../types/query'
 
-/**
- * Query Information needs the SQL AST to list referenced tables, so it is
- * split out: the parser (~250 kB) then loads only when the user opens this
- * tab instead of on every app start.
- */
 const QueryInfo = lazy(() =>
   import('./QueryInfo').then((module) => ({ default: module.QueryInfo })),
 )
@@ -23,14 +18,7 @@ const TAB_RESULTS = 'results'
 const TAB_MESSAGES = 'messages'
 const TAB_INFO = 'info'
 
-/**
- * Output area: actual result grid, execution messages and metadata.
- * Switches to Messages automatically when a query fails, but a manual
- * selection always wins for the result it was made on.
- */
 export function ResultsPanel({ result, isExecuting }: ResultsPanelProps) {
-  // Tab choice is scoped to the result it was made on; when a new
-  // result arrives the panel falls back to automatic selection.
   const [selection, setSelection] = useState<{
     result: QueryExecutionResult | null
     tab: string
@@ -40,7 +28,6 @@ export function ResultsPanel({ result, isExecuting }: ResultsPanelProps) {
   const autoTab = result ? (result.success ? TAB_RESULTS : TAB_MESSAGES) : TAB_RESULTS
   const activeTab = selection && selection.result === result ? selection.tab : autoTab
 
-  // The primary statement whose result set is displayed.
   const primaryStatement = result?.statements.find(
     (statement) => statement.hasResultSet,
   ) ?? null

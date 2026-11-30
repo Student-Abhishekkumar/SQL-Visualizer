@@ -25,7 +25,6 @@ const VIEWS: Array<{
 const TAB_BASE_CLASS =
   'relative inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring motion-reduce:transition-none sm:min-h-8'
 
-/** Keyboard-accessible Query / Canvas switch; both workspaces stay mounted. */
 export function WorkspaceViewToggle() {
   const workspaceView = useUIStore((state) => state.workspaceView)
   const setWorkspaceView = useUIStore((state) => state.setWorkspaceView)

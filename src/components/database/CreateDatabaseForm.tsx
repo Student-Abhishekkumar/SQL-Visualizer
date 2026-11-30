@@ -27,7 +27,6 @@ interface CreateDatabaseFormProps {
   onCancel: () => void
 }
 
-/** Create-database form: name, description and starter template. */
 export function CreateDatabaseForm({ onCreated, onCancel }: CreateDatabaseFormProps) {
   const createDatabase = useDatabaseStore((state) => state.createDatabase)
   const databases = useDatabaseStore((state) => state.databases)

@@ -8,12 +8,6 @@ import type {
 import { buildFlowGraph, deriveFlowState } from './graphBuilder'
 import { socketPoint } from './flowGeometry'
 
-/**
- * Flow-graph builder tests: nodes must come from real trace data,
- * edges from real data dependencies, and playback state derivation
- * must never reveal data before its stage completed.
- */
-
 function sourceTable(
   name: string,
   role: 'from' | 'join',
@@ -121,8 +115,6 @@ describe('buildFlowGraph — basic pipeline', () => {
     const ops = graph.nodes.filter((node) => node.kind === 'operation').map((node) => node.stage)
     const data = graph.nodes.filter((node) => node.kind === 'data').map((node) => node.stage)
     expect(ops).toEqual(['WHERE', 'SELECT'])
-    // The terminal stage's rows are the result itself, so it feeds the final
-    // node instead of creating a second, identical data node.
     expect(data).toEqual(['WHERE'])
     expect(graph.nodes.filter((node) => node.kind === 'final')).toHaveLength(1)
     expect(graph.nodes.some((node) => node.id === 'data-SELECT')).toBe(false)
@@ -149,7 +141,6 @@ describe('buildFlowGraph — basic pipeline', () => {
     expect(branch?.label).toContain('Rejected rows (4)')
     expect(branch?.removedRows).toHaveLength(4)
     expect(branch?.isRejected).toBe(true)
-    // Its edge comes from the WHERE operation with kind 'rejected'.
     const edge = graph.edges.find((candidate) => candidate.kind === 'rejected')
     expect(edge?.from).toBe('op-WHERE')
     expect(edge?.to).toBe(branch?.id)
@@ -270,8 +261,6 @@ describe('buildFlowGraph — GROUP BY fan-out', () => {
     const groupNodes = graph.nodes.filter((node) => node.kind === 'group')
     const groupBottom = Math.max(...groupNodes.map((node) => node.y + node.height))
     const nextOp = graph.nodes.find((node) => node.id === 'op-SELECT')!
-    // The next pipeline row starts below every real group node, so a
-    // fan-out can never collide with the following stage.
     expect(nextOp.y).toBeGreaterThan(groupBottom)
     for (const node of groupNodes) {
       expect(node.y + node.height).toBeLessThanOrEqual(graph.bounds.height)
@@ -306,7 +295,6 @@ describe('buildFlowGraph — GROUP BY fan-out', () => {
       }
     }
 
-    // The same trace always produces the same positions.
     expect(buildFlowGraph(trace).nodes.map((node) => [node.id, node.x, node.y])).toEqual(
       graph.nodes.map((node) => [node.id, node.x, node.y]),
     )
@@ -325,8 +313,6 @@ describe('buildFlowGraph — layout quality', () => {
     for (const source of graph.nodes.filter((node) => node.kind === 'source')) {
       const sourceCenter = source.y + source.height / 2
       const opCenter = joinOp.y + joinOp.height / 2
-      // Sources are stacked around the JOIN operation's center, so the
-      // two input paths visibly converge on it.
       expect(Math.abs(sourceCenter - opCenter)).toBeLessThanOrEqual(260)
     }
   })
@@ -350,8 +336,6 @@ describe('buildFlowGraph — layout quality', () => {
         .filter((node) => node.kind === 'source')
         .map((node) => node.y + node.height),
     )
-    // Six real source tables are taller than the pipeline itself, so the
-    // canvas must grow to contain them rather than clipping the inputs.
     expect(sourceBottom).toBeGreaterThan(graph.nodes.find((node) => node.id === 'final')!.y)
     for (const node of graph.nodes) {
       expect(node.y + node.height).toBeLessThanOrEqual(graph.bounds.height)
@@ -371,8 +355,6 @@ describe('buildFlowGraph — layout quality', () => {
     const dataWhere = graph.nodes.find((node) => node.id === 'data-WHERE')!
     expect(dataWhere.label).toBe('Filtered rows · 4')
     expect(dataWhere.detail).toBe('8 in → 4 out')
-    // The terminal SELECT is represented by the final node, which carries the
-    // real result rows rather than a duplicate projected-rows node.
     const final = graph.nodes.find((node) => node.kind === 'final')!
     expect(final.label).toBe('Final result')
     expect(final.detail).toBe('1 row')
@@ -423,7 +405,6 @@ describe('buildFlowGraph — layout quality', () => {
       expect(node.x + node.width).toBeLessThanOrEqual(graph.bounds.width)
       expect(node.y + node.height).toBeLessThanOrEqual(graph.bounds.height)
     }
-    // A seven-stage pipeline should produce a tall but bounded graph.
     expect(graph.bounds.height).toBeGreaterThan(800)
   })
 })
@@ -439,7 +420,6 @@ describe('buildFlowGraph — sockets and wire routing', () => {
       const toSocket = to.sockets.find((socket) => socket.id === edge.toSocket)
       expect(fromSocket?.direction).toBe('output')
       expect(toSocket?.direction).toBe('input')
-      // Cubic Bézier control points, starting/ending on socket centres.
       expect(edge.curve).toHaveLength(4)
       expect(edge.curve[0]).toEqual(socketPoint(from, fromSocket!))
       expect(edge.curve[3]).toEqual(socketPoint(to, toSocket!))
@@ -480,14 +460,9 @@ describe('buildFlowGraph — sockets and wire routing', () => {
     const graph = buildFlowGraph(makeTrace())
     const source = graph.nodes.find((node) => node.kind === 'source')!
     const data = graph.nodes.find((node) => node.id === 'data-WHERE')!
-    // The fixture has three source preview rows and four data rows, so
-    // only the data node can reveal more.
     expect(source.expandedHeight).toBeUndefined()
     expect(data.expandedHeight).toBeGreaterThan(data.height)
     expect(graph.nodes.find((node) => node.kind === 'final')?.expandedHeight).toBeUndefined()
-    // The branch shows no preview until expanded, so its expanded height
-    // must fit the preview table chrome plus every real removed row — not
-    // just one more row.
     const branch = graph.nodes.find((node) => node.kind === 'branch')!
     expect(branch.removedRows).toHaveLength(4)
     expect(branch.expandedHeight).toBeGreaterThanOrEqual(branch.height + 4 * 17)
@@ -512,7 +487,6 @@ describe('deriveFlowState', () => {
     expect(state.nodes['data-WHERE']).toBe('completed')
     expect(state.nodes['branch-WHERE']).toBe('completed')
     expect(state.nodes['op-SELECT']).toBe('active')
-    // The WHERE edge is completed; the SELECT edge is active.
     const whereEdge = graph.edges.find((edge) => edge.stage === 'WHERE' && edge.kind === 'main')
     expect(state.edges[whereEdge!.id]).toBe('completed')
     const selectEdge = graph.edges.find((edge) => edge.stage === 'SELECT' && edge.kind === 'main')
@@ -536,8 +510,6 @@ describe('deriveFlowState', () => {
     })
     const joinGraph = buildFlowGraph(joinTrace)
     const state = deriveFlowState(joinGraph, new Set(['FROM']), 'JOIN', false)
-    // Both tables exist before the query runs, so both are visible and the
-    // second one's edge carries data into the active JOIN.
     const joinSource = joinGraph.nodes.find((node) => node.kind === 'source' && node.table?.role === 'join')!
     expect(joinSource.revealsAt).toBeNull()
     expect(state.nodes[joinSource.id]).toBe('completed')
@@ -548,8 +520,6 @@ describe('deriveFlowState', () => {
   })
 
   it('hides edges whose target node has not been produced yet', () => {
-    // The WHERE snapshot exists only after WHERE completes, so its edge is
-    // not shown while the stage is still running.
     const state = deriveFlowState(graph, new Set(['FROM']), 'WHERE', false)
     const dataWhereEdge = graph.edges.find((edge) => edge.to === 'data-WHERE')!
     expect(state.nodes['data-WHERE']).toBe('hidden')
@@ -612,7 +582,6 @@ describe('buildFlowGraph — nested query sources', () => {
     })
     const op = graph.nodes.find((node) => node.id === 'op-WHERE')!
     expect(op.sockets.some((socket) => socket.id === incoming[0]?.toSocket)).toBe(true)
-    // Nothing is wired into the SELECT operation from the subquery.
     expect(
       graph.edges.some((edge) => edge.from === nested.id && edge.to === 'op-SELECT'),
     ).toBe(false)

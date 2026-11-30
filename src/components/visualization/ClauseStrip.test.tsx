@@ -5,12 +5,6 @@ import { ClauseStrip } from './ClauseStrip'
 import { useEditorStore } from '../../store/editorStore'
 import { mapQueryClauses } from '../../services/visualization/clauseMapper'
 
-/**
- * Clause strip + editor-highlight synchronization (Milestone 5):
- * chips come from real clause spans, clicking seeks, and the editor
- * store highlight follows the active stage / node selection.
- */
-
 const QUERY = 'SELECT name, salary FROM employees WHERE salary > 50000'
 
 describe('ClauseStrip', () => {
@@ -44,7 +38,6 @@ describe('ClauseStrip', () => {
     expect(where?.getAttribute('aria-disabled') ?? String(where?.disabled)).toBeTruthy()
     expect(where?.className).toContain('border-accent')
     expect(where?.disabled).toBe(false)
-    // SELECT exists in the query but is not seekable (not in trace).
     expect(select?.disabled).toBe(true)
   })
 

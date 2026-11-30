@@ -1,20 +1,3 @@
-/**
- * Flow-graph builder — V3.
- *
- * Builds a deterministic, inspectable FlowGraph from a
- * VisualizationTrace. Every node references real trace data (source
- * tables, stage snapshots, groups, final rows); edges represent actual
- * data dependencies between snapshots. Nothing is invented: a node that
- * depends on data a stage produces is revealed by playback state, not
- * rendered upfront.
- *
- * Layout: source tables sit in a left column, aligned with the
- * operation that consumes them (so JOIN inputs visibly converge on the
- * JOIN node), and the pipeline runs down a central spine. Rejected rows
- * and GROUP BY groups fan out to a right-hand column. Coordinates and
- * sockets are computed here so they are testable; rendering is separate.
- */
-
 import type {
   FlowElementStatus,
   FlowEdgeKind,
@@ -37,7 +20,6 @@ import type {
 import { curveMidpoint, routeEdgeCurve } from './flowGeometry'
 import { rootBlockIdOf, stageKeyFor } from './queryBlocks'
 
-/** Operations that get a dedicated operation node (FROM is the source load). */
 const OPERATION_STAGES = new Set<VisualizedStage>([
   'JOIN',
   'WHERE',
@@ -48,7 +30,6 @@ const OPERATION_STAGES = new Set<VisualizedStage>([
   'COMPOUND',
   'ORDER_BY',
   'LIMIT',
-  // DML preview stages (TARGET is a source-like table snapshot).
   'INPUT',
   'COLUMN_MAPPING',
   'INSERT',
@@ -59,7 +40,6 @@ const OPERATION_STAGES = new Set<VisualizedStage>([
   'DELETE',
   'RETAINED_ROWS',
   'FINAL_TABLE',
-  // DDL schema-metadata stages.
   'DATABASE',
   'TABLE_DEFINITION',
   'COLUMN_DEFINITIONS',
@@ -80,7 +60,6 @@ const OPERATION_STAGES = new Set<VisualizedStage>([
   'REMAINING_INDEXES',
 ])
 
-/** Stages whose snapshot carries a rejected/skipped branch. */
 const BRANCH_STAGES = new Set<VisualizedStage>([
   'WHERE',
   'HAVING',
@@ -92,14 +71,10 @@ const BRANCH_STAGES = new Set<VisualizedStage>([
 
 const MAX_GROUP_NODES = 8
 
-/** Preview rows shown while collapsed (expanded shows up to ten). */
 const PREVIEW_ROWS = 3
 const EXPANDED_ROWS = 10
-/** Rendered height of one extra preview row (title/table metrics). */
 const EXPANDED_ROW_HEIGHT = 17
 
-// Layout constants: left source column → central pipeline spine → right
-// branch column.
 const SOURCE_X = 0
 const SOURCE_W = 248
 const SOURCE_H = 152
@@ -118,7 +93,6 @@ const GROUP_GAP = 12
 const FINAL_H = 136
 const TOP = 32
 
-/** Beginner-friendly description of what each stage does. */
 const STAGE_HINTS: Partial<Record<VisualizedStage, string>> = {
   JOIN: 'Matching rows from two tables are combined.',
   WHERE: 'Each row is checked against this condition.',
@@ -160,7 +134,6 @@ const STAGE_HINTS: Partial<Record<VisualizedStage, string>> = {
   REMAINING_INDEXES: 'Indexes SQLite still reports for the owning table.',
 }
 
-/** Honest description of the dataset a stage produces. */
 const DATA_LABELS: Partial<Record<VisualizedStage, string>> = {
   JOIN: 'Joined rows',
   WHERE: 'Filtered rows',
@@ -202,7 +175,6 @@ const DATA_LABELS: Partial<Record<VisualizedStage, string>> = {
   REMAINING_INDEXES: 'Remaining indexes',
 }
 
-/** Socket label for an operation's secondary (branch) output. */
 function branchSocketLabel(stage: VisualizedStage): string {
   if (stage === 'DISTINCT') return 'duplicates'
   if (stage === 'COMPOUND') return 'duplicates'
@@ -210,20 +182,8 @@ function branchSocketLabel(stage: VisualizedStage): string {
   return 'rejected'
 }
 
-/**
- * Extra chrome (one 3px body gap + the preview table's border and header
- * row) revealed when a node's preview is expanded from zero rows.
- */
 const EXPANDED_PREVIEW_CHROME = 19
 
-/**
- * Preview expansion height, derived from the real number of rows shown.
- *
- * Source/data/final nodes already render three real rows when collapsed,
- * so they only grow by the additional rows. Branch nodes show just a
- * one-line hint when collapsed and reveal the whole preview table on
- * expansion, so their first rows need the table chrome as well.
- */
 function expandedHeightFor(
   baseHeight: number,
   rowCount: number,
@@ -243,7 +203,6 @@ interface SocketSpec {
   label?: string
 }
 
-/** Build a socket anchored to a deterministic offset on a node. */
 function makeSocket(
   spec: SocketSpec,
   width: number,
@@ -273,7 +232,6 @@ interface PipelineStep {
   operation?: CompoundOperationTrace
 }
 
-/** Expand real snapshots into pipeline steps, including each compound operation. */
 function pipelineStepsOf(trace: VisualizationTrace): PipelineStep[] {
   const steps: PipelineStep[] = []
   const operations = trace.compound?.operations ?? []
@@ -322,30 +280,15 @@ function branchEdgeLabel(stage: VisualizedStage): string {
   return 'rejected'
 }
 
-/** Horizontal gap between nested-block columns. */
 const NESTED_COLUMN_GAP = 56
 
 interface NestedSubgraph {
   nodes: FlowGraphNode[]
   edges: FlowGraphEdge[]
-  /** Last data node of each block (its real result, ready to be consumed). */
   lastByBlock: Map<string, FlowGraphNode>
-  /** Width reserved for one nesting level. */
   columnWidth: number
 }
 
-/**
- * Build the stage-level subgraph of every nested query block.
- *
- * Nested results are computed before the outer pipeline, so their blocks
- * live in columns to the LEFT of the root pipeline: depth 1 next to the
- * sources, depth 2 one column further left-to-right, and so on. Each
- * node carries its block id and block-scoped stage key, so playback can
- * animate a block without ever touching another block's stages.
- *
- * Blocks are stacked vertically inside their depth column; coordinates
- * are deterministic for a given trace.
- */
 function buildNestedSubgraphs(
   trace: VisualizationTrace,
   rootId: string,
@@ -385,8 +328,6 @@ function buildNestedSubgraphs(
   const blocks: NestedQueryTrace[] = trace.nestedQueries ?? []
   for (const block of blocks) {
     const depth = Math.max(1, block.depth ?? 1)
-    // Depth 1 (the direct child) sits nearest the root pipeline; deeper
-    // blocks stack further left so data visibly flows child → parent.
     const x = (maxDepth - depth) * columnWidth
     let rowTop = columnTop.get(depth) ?? TOP
     let previous: FlowGraphNode | null = null
@@ -490,19 +431,12 @@ function buildNestedSubgraphs(
   return { nodes, edges, lastByBlock, columnWidth }
 }
 
-/**
- * Build the flow graph for a trace. Deterministic: the same trace
- * always yields the same nodes, sockets, edges and layout.
- */
 export function buildFlowGraph(trace: VisualizationTrace): FlowGraph {
   const nodes: FlowGraphNode[] = []
   const edges: FlowGraphEdge[] = []
   const supportedStages = new Set(trace.capability.supportedStages)
   const rootId = rootBlockIdOf(trace)
 
-  // Nested blocks are rendered in columns to the left of the root
-  // pipeline. Only queries with nested blocks pay the layout shift, so a
-  // single-block query keeps exactly the same coordinates as before.
   const nestedBlocks = trace.nestedQueries ?? []
   const compoundBranches = trace.compound?.branches ?? []
   const nestedMaxDepth = nestedBlocks.reduce(
@@ -517,7 +451,6 @@ export function buildFlowGraph(trace: VisualizationTrace): FlowGraph {
 
   const pipelineSteps = pipelineStepsOf(trace)
 
-  // --- phase 1: pipeline row layout ---------------------------------------
   const rows = new Map<string, StageRow>()
   let rowTop = TOP
   for (const step of pipelineSteps) {
@@ -531,8 +464,6 @@ export function buildFlowGraph(trace: VisualizationTrace): FlowGraph {
         ? Math.min(snapshot.groups.length, MAX_GROUP_NODES) +
           (snapshot.groups.length > MAX_GROUP_NODES ? 1 : 0)
         : 0
-    // Side columns start below the operation node, so their extent must
-    // include OP_H + the 16px gap before the first branch/group.
     const sideExtent =
       groupNodes > 0
         ? OP_H + 16 + groupNodes * GROUP_H + Math.max(0, groupNodes - 1) * GROUP_GAP
@@ -545,10 +476,6 @@ export function buildFlowGraph(trace: VisualizationTrace): FlowGraph {
     rowTop += height + ROW_GAP
   }
 
-  // --- phase 2: source tables, aligned with their consumer -----------------
-  // A JOIN query's inputs all converge on the JOIN operation, so every
-  // source is stacked beside it. Otherwise the FROM table sits beside
-  // the first operation of the pipeline.
   const joinRow = rows.get('JOIN')
   const firstRow = pipelineSteps[0] !== undefined ? rows.get(pipelineSteps[0].key) : undefined
   const consumerY = joinRow?.opY ?? firstRow?.opY ?? TOP
@@ -559,9 +486,6 @@ export function buildFlowGraph(trace: VisualizationTrace): FlowGraph {
   const stackHeight =
     sourceCount > 0 ? sourceCount * SOURCE_H + (sourceCount - 1) * SOURCE_STACK_GAP : 0
   const stackTop = Math.max(16, consumerY + OP_H / 2 - stackHeight / 2)
-  // Nested query results are inputs too, but they are computed before the
-  // outer pipeline. They stack below the real tables so no node overlaps,
-  // and their wires still point at the consuming operation.
   const nestedStackTop =
     sourceCount > 0
       ? stackTop + stackHeight + SOURCE_STACK_GAP
@@ -596,8 +520,6 @@ export function buildFlowGraph(trace: VisualizationTrace): FlowGraph {
         : 'JOIN'
       : (table.consumerStage ?? 'SELECT')
     const sockets: FlowSocket[] = []
-    // A nested/CTE result is produced by its own subgraph; that subgraph
-    // feeds this source node through a dedicated input port.
     if (!isPrimary) {
       sockets.push(
         makeSocket(
@@ -635,9 +557,6 @@ export function buildFlowGraph(trace: VisualizationTrace): FlowGraph {
       height,
       sockets,
       expandedHeight: expandedHeightFor(height, table.previewRows.length),
-      // Source tables are query inputs, not query output: they already
-      // exist in the database, so both join inputs are visible from the
-      // start and visibly converge on the JOIN node.
       revealsAt: null,
       table,
       incomplete: table.incomplete === true,
@@ -651,12 +570,6 @@ export function buildFlowGraph(trace: VisualizationTrace): FlowGraph {
     (node) => node.table?.role === 'subquery' || node.table?.role === 'cte',
   )
 
-  // --- phase 2b: nested query subgraphs ------------------------------------
-  // Every nested block gets its own stage-level subgraph on the left. Its
-  // last data node is the block's real result and feeds the matching
-  // source node (role: 'subquery' / 'cte'), which then feeds the
-  // consuming stage. Nothing is wired across blocks by name, only by
-  // recorded block ids and dependency edges.
   nodes.push(...nested.nodes)
   edges.push(...nested.edges)
   for (const source of subquerySources) {
@@ -684,9 +597,6 @@ export function buildFlowGraph(trace: VisualizationTrace): FlowGraph {
     })
   }
 
-  // A CTE that reads an earlier CTE gets an explicit edge between the two
-  // block subgraphs. The target is the exact stage that consumes the
-  // rows (FROM data or JOIN operation), never a stage-name guess.
   for (const block of nestedBlocks) {
     for (const dependency of block.dependencies ?? []) {
       const from = nested.lastByBlock.get(dependency.blockId)
@@ -722,7 +632,6 @@ export function buildFlowGraph(trace: VisualizationTrace): FlowGraph {
     }
   }
 
-  // --- phase 3: operations, datasets, branches, groups ---------------------
   let previousBottom: FlowGraphNode | null = mainSource ?? null
   const compoundInputByBranch = new Map<string, string>()
 
@@ -771,10 +680,6 @@ export function buildFlowGraph(trace: VisualizationTrace): FlowGraph {
       const hasBranch = BRANCH_STAGES.has(stage) && snapshot.removedRows.length > 0
       const hasGroups = stage === 'GROUP_BY' && snapshot.groups.length > 0
 
-      // Inputs: a JOIN receives every source table laterally (Blender
-      // style), while later spine operations receive the previous
-      // dataset through a top port. A first operation reads its source
-      // through a left port.
       const inputs: FlowSocket[] = []
       const inputBySourceId = new Map<string, string>()
       const stageSubquerySources = subquerySources.filter(
@@ -812,9 +717,6 @@ export function buildFlowGraph(trace: VisualizationTrace): FlowGraph {
           )
         }
       } else if (stage === 'COMPOUND' && operation !== undefined) {
-        // The first operation consumes branches 1 and 2. Every later
-        // operation consumes the previous operation on the left and its
-        // own next branch on the right, matching the actual fold.
         const branchIndexes =
           operation.rightBranchIndex === 1 ? [0, operation.rightBranchIndex] : [operation.rightBranchIndex]
         if (operation.rightBranchIndex > 1) {
@@ -847,7 +749,6 @@ export function buildFlowGraph(trace: VisualizationTrace): FlowGraph {
           compoundInputByBranch.set(`${operation.id}:${branch.blockId}`, id)
         })
       } else if (stage === 'COMPOUND' && compoundBranches.length > 0) {
-        // Legacy single-compound traces keep their original two-input shape.
         compoundBranches.forEach((branch, index) => {
           const id = `in-branch-${index}`
           inputs.push(
@@ -877,9 +778,6 @@ export function buildFlowGraph(trace: VisualizationTrace): FlowGraph {
         )
       }
 
-      // A nested result is a second real input to the operation whose
-      // expression consumes it (WHERE, SELECT, JOIN …). It gets its own
-      // left port so the wire does not merge with the main dataset.
       stageSubquerySources.forEach((source, index) => {
         const id = `in-sub-${index}`
         inputs.push(
@@ -899,8 +797,6 @@ export function buildFlowGraph(trace: VisualizationTrace): FlowGraph {
         inputBySourceId.set(source.id, id)
       })
 
-      // Outputs: the main dataset leaves through the bottom; branches
-      // and group members leave through hollow right-hand ports.
       const outputs: FlowSocket[] = [
         makeSocket(
           { id: 'out', direction: 'output', kind: 'data', side: 'bottom', label: 'rows' },
@@ -984,7 +880,6 @@ export function buildFlowGraph(trace: VisualizationTrace): FlowGraph {
         )
       }
 
-      // Every join table also feeds the JOIN operation from the left.
       if (stage === 'JOIN') {
         for (const source of joinSources) {
           addConnection(
@@ -998,8 +893,6 @@ export function buildFlowGraph(trace: VisualizationTrace): FlowGraph {
         }
       }
 
-      // Nested results feed exactly the operation whose expression uses
-      // them, and no other stage.
       for (const source of stageSubquerySources) {
         addConnection(
           source,
@@ -1011,9 +904,6 @@ export function buildFlowGraph(trace: VisualizationTrace): FlowGraph {
           source.table?.role === 'cte' ? 'cte' : 'value',
         )
       }
-      // Each branch feeds the operation that actually consumes it. Later
-      // operations receive their accumulated left input through the main
-      // spine instead of reconnecting every earlier branch simultaneously.
       if (stage === 'COMPOUND') {
         const branchesForOperation =
           operation === undefined
@@ -1045,7 +935,6 @@ export function buildFlowGraph(trace: VisualizationTrace): FlowGraph {
       }
       previousBottom = opNode
 
-      // Rejected/skipped rows branch to the right.
       if (hasBranch) {
         const branchNode: FlowGraphNode = {
           id: branchNodeId,
@@ -1091,8 +980,6 @@ export function buildFlowGraph(trace: VisualizationTrace): FlowGraph {
         )
       }
 
-      // GROUP BY fan-out: one node per real group, bounded with an
-      // honest overflow node.
       if (hasGroups) {
         const shown = snapshot.groups.slice(0, MAX_GROUP_NODES)
         const groupSocket = opNode.sockets.find((socket) => socket.id === 'out-groups')
@@ -1161,8 +1048,6 @@ export function buildFlowGraph(trace: VisualizationTrace): FlowGraph {
       }
     }
 
-    // The terminal snapshot is the final result itself. Do not append a
-    // second downstream node containing the same rows or schema metadata.
     if (step === pipelineSteps[pipelineSteps.length - 1]) {
       const finalNode: FlowGraphNode = {
         id: 'final',
@@ -1273,19 +1158,12 @@ export function buildFlowGraph(trace: VisualizationTrace): FlowGraph {
     previousBottom = dataNode
   }
 
-  // Bounds come from the actual node extents so a query without branches
-  // or groups gets a narrower (and therefore more readable) canvas, while
-  // tall source stacks and group fan-outs are never clipped. The flow
-  // width covers only the main pipeline, letting narrow screens start at
-  // a readable zoom with branch columns one pan away.
   const rightmost = nodes.reduce((max, node) => Math.max(max, node.x + node.width), 0)
   const bottommost = nodes.reduce((max, node) => Math.max(max, node.y + node.height), 0)
   const flowRightmost = nodes
     .filter((node) => node.kind !== 'branch' && node.kind !== 'group')
     .reduce((max, node) => Math.max(max, node.x + node.width), 0)
   const width = rightmost + 48
-  // Bottom breathing room so the floating camera controls never cover
-  // the final-result node when the view is scrolled to the end.
   const height = Math.max(rowTop + FINAL_H + 96, bottommost + 48)
 
   return {
@@ -1295,10 +1173,6 @@ export function buildFlowGraph(trace: VisualizationTrace): FlowGraph {
   }
 }
 
-/**
- * Derive per-node/per-edge playback status from the current view state.
- * Pure: same inputs always yield the same statuses.
- */
 export function deriveFlowState(
   graph: FlowGraph,
   completedStages: ReadonlySet<string>,
@@ -1308,14 +1182,9 @@ export function deriveFlowState(
   const byId = new Map(graph.nodes.map((node) => [node.id, node]))
   const nodes: Record<string, FlowElementStatus> = {}
   for (const node of graph.nodes) {
-    // Block-scoped keys keep the same stage name in two blocks distinct.
-    // Root nodes fall back to their bare stage, so single-query graphs
-    // behave exactly as before.
     const revealsKey = node.revealsAtKey ?? node.revealsAt
     const ownerKey = node.stageKey ?? node.stage
     if (node.kind === 'final') {
-      // Only the root terminal snapshot reveals the root result. A nested
-      // block's finished flag must never expose rows the root has not run.
       nodes[node.id] =
         revealsKey !== null && completedStages.has(revealsKey) ? 'completed' : 'pending'
       continue
@@ -1364,7 +1233,6 @@ export function deriveFlowState(
   return { nodes, edges, packetEdgeIds }
 }
 
-/** Groups actually available for inspection on a trace (all of them). */
 export function allGroupsOfStage(snapshot: StageSnapshot): GroupSnapshot[] {
   return snapshot.groups
 }

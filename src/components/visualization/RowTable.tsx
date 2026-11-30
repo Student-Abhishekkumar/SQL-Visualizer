@@ -1,12 +1,6 @@
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import type { RowRole, StageSnapshot } from '../../types/visualization'
 
-/**
- * Animated data table for one visualization snapshot. Rows are keyed by
- * their stable ids (never array positions), so Motion's layout
- * animations track rows across filter/sort/limit transformations.
- */
-
 const ROLE_STYLES: Record<RowRole, string> = {
   unchanged: '',
   accepted: 'bg-success/10',
@@ -15,7 +9,6 @@ const ROLE_STYLES: Record<RowRole, string> = {
   selected: 'bg-accent-soft',
   skipped: 'opacity-40',
   grouped: 'bg-purple/10',
-  // DML preview roles.
   inserted: 'bg-success/10',
   changed: 'bg-warning/10',
   deleted: 'opacity-40 line-through',
@@ -23,7 +16,6 @@ const ROLE_STYLES: Record<RowRole, string> = {
   mapped: 'bg-accent-soft',
 }
 
-/** Small text renderer that keeps NULL visually distinct. */
 function Value({ value }: { value: unknown }) {
   if (value === null || value === undefined) {
     return <span className="italic text-text-muted">NULL</span>
@@ -34,11 +26,8 @@ function Value({ value }: { value: unknown }) {
 interface RowTableProps {
   columns: string[]
   rows: { id: string; values: unknown[] }[]
-  /** Row id → role styling. Missing = unchanged. */
   roles?: StageSnapshot['roles']
-  /** Column indexes to emphasize (the evaluated expression). */
   highlightColumns?: number[]
-  /** Offset added to the 1-based row number (for paginated slices). */
   startIndex?: number
   animate?: boolean
 }

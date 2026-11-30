@@ -5,13 +5,6 @@ import userEvent from '@testing-library/user-event'
 import type { StageSnapshot } from '../../types/visualization'
 import { ExplanationPanel } from './ExplanationPanel'
 
-/**
- * Explanation panel behavior: learning-level switching changes the
- * concept text, "What happened" derives from the real snapshot, the
- * knowledge check answers with feedback, and advanced mode hides the
- * check and adds no generic content.
- */
-
 function whereSnapshot(): StageSnapshot {
   return {
     stage: 'WHERE',
@@ -32,7 +25,6 @@ function whereSnapshot(): StageSnapshot {
 }
 
 beforeEach(() => {
-  // jsdom has no matchMedia; motion's useReducedMotion needs it.
   window.matchMedia =
     window.matchMedia ??
     ((query: string) => ({
@@ -83,7 +75,6 @@ describe('ExplanationPanel', () => {
 
     await user.click(screen.getByRole('button', { name: 'kept in the result' }))
 
-    // Correct option is revealed as such; the chosen wrong one is marked.
     expect((screen.getByRole('button', { name: /filtered out/ }) as HTMLButtonElement).disabled).toBe(true)
     expect(
       screen.getByText(/treat UNKNOWN as false in WHERE/),
@@ -97,7 +88,6 @@ describe('ExplanationPanel', () => {
     await user.click(screen.getByRole('button', { name: 'kept in the result' }))
     expect(screen.getByText(/treat UNKNOWN as false in WHERE/)).toBeInTheDocument()
 
-    // Move to a different stage: the previous answer must not leak.
     rerender(<ExplanationPanel stage="LIMIT" snapshot={whereSnapshot()} />)
     const limitButtons = screen.getAllByRole('button', { name: /rows 3–5/ }) as HTMLButtonElement[]
     expect(limitButtons[0]?.disabled).toBe(false)

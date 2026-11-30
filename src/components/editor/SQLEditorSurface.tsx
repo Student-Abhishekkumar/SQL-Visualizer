@@ -12,21 +12,6 @@ interface SQLEditorSurfaceProps {
   onRun: () => void
 }
 
-/**
- * Monaco-based SQL editor: syntax highlighting, line numbers, bracket
- * matching, schema-aware autocomplete, Ctrl+Enter execution, and an
- * app-theme-matched dark/light appearance. Content lives in the editor
- * store, so it survives tab switches and re-renders.
- *
- * Playback sync: when the visualization store publishes a clause
- * highlight (character offsets from the clause mapper), the editor
- * decorates that range and scrolls it into view. Decoration state is
- * re-derived on mount, so the highlight survives the editor being
- * unmounted while the Visualize tab is open.
- *
- * Loaded through a dynamic import from SQLEditor so Monaco and its worker
- * stay out of the initial application bundle.
- */
 export function SQLEditorSurface({ value, onChange, onRun }: SQLEditorSurfaceProps) {
   const theme = useUIStore((state) => state.theme)
   const schema = useDatabaseStore((state) => state.schema)
@@ -43,7 +28,6 @@ export function SQLEditorSurface({ value, onChange, onRun }: SQLEditorSurfacePro
     setupMonaco()
   }, [])
 
-  // Keep the completion provider fed with the live schema.
   useEffect(() => {
     setSchemaAccessor(() => schema?.tables ?? [])
   }, [schema])
@@ -60,11 +44,9 @@ export function SQLEditorSurface({ value, onChange, onRun }: SQLEditorSurfacePro
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => {
       onRunRef.current()
     })
-    // Re-apply any highlight that was set while the editor was unmounted.
     applyHighlight(useEditorStore.getState().stageHighlight)
   }
 
-  /** Decorate (or clear) the playback-synced clause range. */
   const applyHighlight = (
     highlight: { start: number; end: number; stage: string } | null,
   ): void => {
@@ -101,9 +83,6 @@ export function SQLEditorSurface({ value, onChange, onRun }: SQLEditorSurfacePro
     editor.revealRangeInCenterIfOutsideViewport(range, monaco.editor.ScrollType.Smooth)
   }
 
-  // Playback-synced clause decoration. The range comes from the clause
-  // mapper's character offsets; a stale or out-of-range highlight is
-  // silently ignored rather than decorating wrong text.
   useEffect(() => {
     applyHighlight(stageHighlight)
   }, [stageHighlight, value, theme])
@@ -125,9 +104,6 @@ export function SQLEditorSurface({ value, onChange, onRun }: SQLEditorSurfacePro
           automaticLayout: true,
           wordWrap: 'on',
           tabSize: 2,
-          // Keep the editor keyboard-friendly: Tab moves focus like any other
-          // control instead of trapping the user in the editor. Ctrl+M is
-          // Monaco's built-in toggle for Tab indentation.
           tabFocusMode: true,
           ariaLabel: 'SQL query editor',
           renderLineHighlight: 'line',

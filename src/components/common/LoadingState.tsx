@@ -7,7 +7,6 @@ interface LoadingStateProps extends HTMLAttributes<HTMLDivElement> {
   size?: 'sm' | 'md'
 }
 
-/** Indeterminate, screen-reader-announced progress for a local operation. */
 export function LoadingState({
   label,
   description,

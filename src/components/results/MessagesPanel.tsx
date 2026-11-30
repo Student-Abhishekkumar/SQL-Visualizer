@@ -6,7 +6,6 @@ interface MessagesPanelProps {
   result: QueryExecutionResult | null
 }
 
-/** Execution feedback: per-statement outcomes and full error details. */
 export function MessagesPanel({ result }: MessagesPanelProps) {
   if (!result) {
     return (

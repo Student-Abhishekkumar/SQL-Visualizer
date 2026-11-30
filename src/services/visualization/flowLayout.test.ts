@@ -14,12 +14,6 @@ import {
   type FlowLayoutBox,
 } from './flowLayout'
 
-/**
- * Incremental layout tests. The solver must resolve only collisions
- * caused by a drop, never move the dragged node, and keep its output
- * deterministic.
- */
-
 function box(
   id: string,
   x: number,
@@ -60,7 +54,6 @@ describe('flowBoxesOverlap', () => {
   it('uses real widths and heights with a minimum spacing band', () => {
     const a = { x: 0, y: 0, width: 100, height: 80 }
     expect(flowBoxesOverlap(a, { x: 50, y: 40, width: 100, height: 80 })).toBe(true)
-    // Exactly at the required clearance is allowed.
     expect(
       flowBoxesOverlap(a, {
         x: 100 + FLOW_LAYOUT_GAP_X,
@@ -77,7 +70,6 @@ describe('flowBoxesOverlap', () => {
         height: 80,
       }),
     ).toBe(false)
-    // One pixel closer than the clearance is a collision.
     expect(
       flowBoxesOverlap(a, {
         x: 100 + FLOW_LAYOUT_GAP_X - 1,
@@ -155,8 +147,6 @@ describe('resolveFlowLayout', () => {
     ]
     const resolved = resolveFlowLayout(boxes, { pinnedId: 'src-1-departments' })
     expect(position(resolved, 'src-1-departments')).toEqual({ x: 0, y: 16 })
-    // The untouched far branch and final node keep their exact slots
-    // unless the cascade actually reaches them.
     expect(position(resolved, 'branch-WHERE')).toEqual({ x: 666, y: 210 })
     expectNoOverlaps(boxes, resolved)
   })
@@ -288,7 +278,6 @@ describe('viewport-aware camera', () => {
     clearance: FLOW_FIT_CLEARANCE,
   }
 
-  /** A three-column graph: source, central spine, and a side card column. */
   const threeColumnGraph = [
     { x: 0, y: 16, width: 248, height: 152 },
     { x: 344, y: 32, width: 260, height: 78 },
@@ -303,10 +292,8 @@ describe('viewport-aware camera', () => {
     expect(camera).not.toBeNull()
     if (camera === null) return
     const bounds = measureFlowFitBounds(threeColumnGraph)!
-    // The rightmost side card must land inside the padded viewport.
     expect(camera.panX + (bounds.right + FLOW_FIT_CLEARANCE) * camera.zoom).toBeLessThanOrEqual(768 - 30)
     expect(camera.panX + (bounds.left - FLOW_FIT_CLEARANCE) * camera.zoom).toBeGreaterThanOrEqual(30)
-    // It zooms out because the full three-column width does not fit at 100%.
     expect(camera.zoom).toBeLessThan(1)
   })
 
@@ -323,7 +310,6 @@ describe('viewport-aware camera', () => {
     const camera = fitFlowLayoutWidth(tall, viewport)!
     const top = camera.panY + (400 - FLOW_FIT_CLEARANCE) * camera.zoom
     expect(top).toBeCloseTo(16)
-    // Height never shrinks the width fit.
     expect(camera.zoom).toBe(1)
   })
 
@@ -362,7 +348,6 @@ describe('viewport-aware camera', () => {
     const bounds = measureFlowFitBounds(boxes)!
     expect(bounds).toMatchObject({ width: 1260, height: 1800 })
     const camera = fitFlowLayoutWidth(boxes, viewport)!
-    // Width decides the zoom; the tall node's height is irrelevant here.
     expect(camera.zoom).toBeCloseTo((768 - 60) / (1260 + FLOW_FIT_CLEARANCE * 2), 5)
   })
 
@@ -376,7 +361,6 @@ describe('viewport-aware camera', () => {
     const camera = initialFlowLayout(threeColumnGraph, viewport)!
     const bounds = measureFlowFitBounds(threeColumnGraph)!
     expect(camera.zoom).toBeGreaterThanOrEqual(INITIAL_FIT_MIN_ZOOM)
-    // Both vertical extremes (top node and final node) are inside the viewport.
     expect(camera.panY + (bounds.top - FLOW_FIT_CLEARANCE) * camera.zoom).toBeGreaterThanOrEqual(0)
     expect(camera.panY + (bounds.bottom + FLOW_FIT_CLEARANCE) * camera.zoom).toBeLessThanOrEqual(700)
   })
@@ -413,8 +397,6 @@ describe('measureFlowLayout', () => {
     )
     expect(before.width).toBe(548)
     expect(before.height).toBe(400)
-    // Side-column cards are part of the content width, so the bounds can
-    // never under-report the graph and clip them.
     expect(before.flowWidth).toBe(528)
 
     const after = measureFlowLayout(

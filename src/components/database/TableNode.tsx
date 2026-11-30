@@ -4,11 +4,9 @@ import type { TableSchema } from '../../types/database'
 
 interface TableNodeProps {
   table: TableSchema
-  /** Clicking the table name opens the schema viewer. */
   onOpenSchema: (tableName: string) => void
 }
 
-/** One expandable table entry with its typed columns, PK/FK markers. */
 export function TableNode({ table, onOpenSchema }: TableNodeProps) {
   const [expanded, setExpanded] = useState(false)
 

@@ -10,13 +10,6 @@ import {
 } from '../../services/visualization/explanations'
 import type { StageSnapshot, VisualizedStage } from '../../types/visualization'
 
-/**
- * Right panel: dynamic explanation of the current stage — concept at
- * the selected learning level, what actually happened (from the real
- * snapshot data), trusted documentation links and an optional
- * knowledge check.
- */
-
 interface ExplanationPanelProps {
   stage: VisualizedStage | null
   snapshot: StageSnapshot | null
@@ -35,7 +28,6 @@ function KnowledgeCheckSection({
 
   if (check === null) return null
 
-  // Reset the answer when the question changes.
   if (answeredFor !== stage) {
     setAnsweredFor(stage)
     setSelected(null)

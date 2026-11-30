@@ -7,7 +7,6 @@ import { SchemaViewer } from './SchemaViewer'
 import { Tooltip } from '../common/Tooltip'
 import { getLiveDatabase } from '../../services/database/databaseManager'
 
-/** Left sidebar section: live schema browser for the active database. */
 export function DatabaseExplorer() {
   const schema = useDatabaseStore((state) => state.schema)
   const activeDatabaseId = useDatabaseStore((state) => state.activeDatabaseId)

@@ -20,22 +20,14 @@ import { finishHomeIntro, useHomeIntroPhase } from './homeIntro'
 import './home.css'
 
 interface HomePageProps {
-  /** Enters the real application workspace (hash route `#/app`). */
   onEnter: () => void
-  /** Optional background warm-up so the workspace opens quickly. */
   onWarm?: () => void
 }
 
 const COPYRIGHT_YEAR = new Date().getFullYear()
 
-/** Longest landing beat in home.css (2.86s) plus a small margin. */
 const INTRO_SETTLE_MS = 3000
 
-/**
- * Hover/focus dwell before the workspace chunks are pulled. Long enough to
- * ignore a pointer merely passing over the CTA, short enough to disappear
- * inside the launch beat.
- */
 const WARM_DWELL_MS = 180
 
 const METHOD_STEPS = [
@@ -61,15 +53,6 @@ const METHOD_STEPS = [
   },
 ] as const
 
-/**
- * The public homepage: an art-directed cinematic opening that settles into
- * a complete landing page, then hands off to the real workspace at `#/app`.
- *
- * Motion is CSS-driven and GPU-friendly (transform/opacity only); pointer
- * parallax runs through a single throttled animation frame loop. The whole
- * experience collapses to a calm static composition for reduced motion,
- * and heavy blur/glow is trimmed when "reduced effects" is enabled.
- */
 export function HomePage({ onEnter, onWarm }: HomePageProps) {
   const reducedMotion = usePrefersReducedMotion()
   const reducedEffects = useUIStore((state) => state.reducedEffects)
@@ -90,37 +73,26 @@ export function HomePage({ onEnter, onWarm }: HomePageProps) {
   )
   const [launching, setLaunching] = useState(false)
 
-  // The landing choreography is armed by the entrance handoff, never by
-  // mount: while the cinematic network still owns the screen the page stays
-  // at rest, so its reveal can never be spent behind the overlay.
   useLayoutEffect(() => {
     if (introPhase !== 'released' || reducedMotion) return
-    // The handoff arrives from the entrance's external store after mount, so
-    // this is the documented "subscribe to an external system" case rather
-    // than a state value that could have been derived during render.
     // oxlint-disable-next-line react/set-state-in-effect
     setIntroPlaying(true)
     finishHomeIntro()
   }, [introPhase, reducedMotion])
 
-  // The strata fade in last, one after another; when the final line lands the
-  // whole landing scene is at rest, so the page can drop its playing state and
-  // fall back to the identical resting styles without cutting any beat short.
   const handleStrataSettled = useCallback((event: AnimationEvent<HTMLDivElement>) => {
     if (event.target !== event.currentTarget.lastElementChild) return
     setIntroPlaying(false)
     setIntroDone(true)
   }, [])
 
-  // A mid-session switch to reduced motion settles the page at once: the
-  // phase is derived, so no state has to be written from an effect.
   const introActive = introPlaying && !reducedMotion
+  const introState = introActive
+    ? 'playing'
+    : introPhase === 'pending' && !reducedMotion
+      ? 'prelude'
+      : 'settled'
 
-  // Safety net for the settle beat above: a tab that never delivers
-  // animationend (throttled in the background, animations suppressed by an
-  // extension) must still hand the page back at its resting state. The value
-  // matches the longest scene beat in home.css (2.86s) plus a small margin; it
-  // only ever clears state and never starts or skips the choreography.
   useEffect(() => {
     if (!introActive) return
     const timer = window.setTimeout(() => {
@@ -138,8 +110,6 @@ export function HomePage({ onEnter, onWarm }: HomePageProps) {
     [],
   )
 
-  // Scroll-linked hero depth + section reveals. The homepage owns its own
-  // scroll container, so listeners stay local and are torn down on unmount.
   useEffect(() => {
     const root = homeRef.current
     if (!root) return
@@ -159,7 +129,6 @@ export function HomePage({ onEnter, onWarm }: HomePageProps) {
         { root, threshold: 0.16, rootMargin: '0px 0px -10% 0px' },
       )
       revealNodes.forEach((node) => observer.observe(node))
-      // Keep the observer alive for the lazy work above; cleanup below.
       ;(root as HTMLElement & { __revealObserver?: IntersectionObserver }).__revealObserver =
         observer
     }
@@ -189,7 +158,6 @@ export function HomePage({ onEnter, onWarm }: HomePageProps) {
     }
   }, [reducedMotion])
 
-  // Restrained pointer parallax on the sculpture (fine pointers only).
   useEffect(() => {
     const hero = heroRef.current
     if (!hero || reducedMotion) return
@@ -243,9 +211,6 @@ export function HomePage({ onEnter, onWarm }: HomePageProps) {
     onWarm?.()
   }
 
-  // A pointer crossing the CTA on its way somewhere else is not a decision to
-  // open the workspace, so hover and focus wait a beat before pulling the 3 MB
-  // editor bundle. A click never waits: it warms on the spot.
   const cancelWarm = () => {
     if (warmTimerRef.current === null) return
     window.clearTimeout(warmTimerRef.current)
@@ -265,10 +230,8 @@ export function HomePage({ onEnter, onWarm }: HomePageProps) {
   }
 
   const handleEnter = (event: React.MouseEvent<HTMLAnchorElement>) => {
-    // Let modified clicks (new tab/window) behave natively.
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     event.preventDefault()
-    // The workspace takes focus once it mounts; see MainLayout.
     markWorkspaceEntry()
     if (warmTimerRef.current !== null) {
       window.clearTimeout(warmTimerRef.current)
@@ -290,7 +253,7 @@ export function HomePage({ onEnter, onWarm }: HomePageProps) {
     <div
       ref={homeRef}
       className={`home ${reducedEffects ? 'is-calm' : ''}`}
-      data-intro={introActive ? 'playing' : 'settled'}
+      data-intro={introState}
       data-launching={launching ? 'true' : 'false'}
     >
       <a className="home-skip-link" href="#method">

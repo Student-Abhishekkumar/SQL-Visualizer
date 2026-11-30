@@ -11,7 +11,6 @@ import { DatabaseManager } from '../database/DatabaseManager'
 const ICON_BUTTON_CLASS =
   'inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-2 hover:text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring motion-reduce:transition-none sm:size-9'
 
-/** How each engine lifecycle state reads in the top bar. */
 const STATUS_PRESENTATION: Record<
   DatabaseStatus,
   { label: string; dot: string; text: string }
@@ -26,15 +25,6 @@ const STATUS_PRESENTATION: Record<
   error: { label: 'error', dot: 'bg-danger', text: 'text-danger' },
 }
 
-/**
- * Application top navigation.
- *
- * Three zones share one 56px bar: identity (brand + sidebar toggle),
- * context (active database + engine status) and actions (theme, settings).
- * The brand collapses to its mark on narrow screens and the engine status
- * collapses to a dot, so controls never overlap. Tooltips and explicit
- * labels keep every icon button usable from the keyboard.
- */
 export function Navbar() {
   const setSettingsOpen = useUIStore((state) => state.setSettingsOpen)
   const isSettingsOpen = useUIStore((state) => state.isSettingsOpen)

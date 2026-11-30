@@ -1,21 +1,4 @@
-/**
- * Chunk download diagnostics.
- *
- * Vite dispatches `vite:preloadError` when a file needed by a dynamic import
- * (a stylesheet, for example) fails to preload, and its helper rethrows the
- * error afterwards unless the event is prevented. Preventing it there would
- * leave the import resolving with `undefined`, so that event is only recorded:
- * the rejection still reaches the lazy boundary, which owns the recovery UI.
- *
- * Vite's helper also preloads siblings through promises nobody awaits, which
- * instead surface as an `unhandledrejection`. Those are cancelled here for
- * chunk failures only, because the boundary already explains the failure in
- * the interface; an ordinary application rejection is left untouched. No
- * handler ever reloads the page.
- */
-
 export interface ChunkFailure {
-  /** File named in the failure message, when the browser includes one. */
   readonly url: string | null
   readonly message: string
   readonly at: number
@@ -23,7 +6,6 @@ export interface ChunkFailure {
 
 const PRELOAD_EVENT = 'vite:preloadError'
 
-/** Messages browsers use when a dynamic import cannot be downloaded. */
 const CHUNK_ERROR_PATTERNS = [
   /Failed to fetch dynamically imported module/i, // Chromium
   /error loading dynamically imported module/i, // Firefox
@@ -47,10 +29,6 @@ function urlFromMessage(message: string): string | null {
   return URL_PATTERN.exec(message)?.[0] ?? null
 }
 
-/**
- * Some failures arrive as the error `Event` of the stylesheet or module
- * preload link rather than as an Error. The event itself names the file.
- */
 function resourceUrlOf(payload: unknown): string | null {
   if (typeof Event === 'undefined' || !(payload instanceof Event)) return null
   if (payload.type !== 'error') return null
@@ -62,30 +40,22 @@ function resourceUrlOf(payload: unknown): string | null {
   return source
 }
 
-/** Download-specific wording, so the recovery card can offer the right advice. */
 export function chunkFailureMessage(payload: unknown): string {
   const resource = resourceUrlOf(payload)
   if (resource !== null) return `Failed to fetch dynamically imported module: ${resource}`
   return messageOf(payload)
 }
 
-/** Remember a failed download. Exposed for the Vite event and for tests. */
 export function recordChunkFailure(payload: unknown): ChunkFailure {
   const message = chunkFailureMessage(payload)
   lastFailure = { url: urlFromMessage(message), message, at: Date.now() }
   return lastFailure
 }
 
-/** Last recorded download failure, or null while everything loaded. */
 export function getLastChunkFailure(): ChunkFailure | null {
   return lastFailure
 }
 
-/**
- * True when the error describes a download that never completed. Ordinary
- * application errors (a bug in a component, a bad query) do not match, so
- * recovery never presents them as network or version problems.
- */
 export function isChunkLoadError(error: unknown): boolean {
   if (resourceUrlOf(error) !== null) return true
   const message = messageOf(error)
@@ -96,11 +66,6 @@ interface EventTargetLike {
   addEventListener(type: string, listener: (event: Event) => void): void
 }
 
-/**
- * Record Vite preload failures without intercepting them. The import promise
- * still rejects, so the boundary that owns the chunk decides how to recover;
- * a second call is a no-op, so the handler is never installed twice.
- */
 export function installChunkFailureListener(target: EventTargetLike = window): void {
   if (installed) return
   installed = true
@@ -122,7 +87,6 @@ export function installChunkFailureListener(target: EventTargetLike = window): v
   })
 }
 
-/** Test seam: forget the recorded failure and the installed listener. */
 export function resetChunkFailureForTests(): void {
   lastFailure = null
   installed = false

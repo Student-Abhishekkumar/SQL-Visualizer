@@ -1,10 +1,3 @@
-/**
- * Isolated DDL schema preview (Stage 8E).
- *
- * The active connection is used only to export bytes. Statements execute on
- * an independent clone, all schema metadata is read back from SQLite, and
- * the clone closes on every path. No preview state is persisted.
- */
 import { SQLiteDatabase } from '../database/sqliteService'
 import { analyzeDdlCapability } from './capabilityAnalyzer'
 import { interpretDdl, type SupportedDdl } from './ddlInterpreter'
@@ -448,7 +441,6 @@ function buildPreview(
   throw new PreviewReject('Unsupported DDL preview operation.')
 }
 
-/** Execute one supported DDL statement on a clone and return its real schema trace. */
 export function previewDdl(
   sql: string,
   statements: string[],

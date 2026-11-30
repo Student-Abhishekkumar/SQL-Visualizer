@@ -9,7 +9,6 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   size?: ButtonSize
   icon?: ReactNode
   loading?: boolean
-  /** Screen-reader announcement while the operation is pending. */
   loadingLabel?: string
 }
 
@@ -29,7 +28,6 @@ const sizeClasses: Record<ButtonSize, string> = {
   md: 'h-8.5 px-3 text-[13px] gap-2 rounded-lg',
 }
 
-/** The single button primitive used across the whole app. */
 export function Button({
   variant = 'secondary',
   size = 'md',

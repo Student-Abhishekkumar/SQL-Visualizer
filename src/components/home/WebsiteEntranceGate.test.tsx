@@ -39,11 +39,10 @@ describe('WebsiteEntranceGate', () => {
       vi.advanceTimersByTime(100)
     })
     expect(document.querySelector('.website-entrance')).not.toBeInTheDocument()
-    // The homepage stays mounted throughout (the overlay is purely presentational).
     expect(screen.getByTestId('home')).toBeInTheDocument()
   })
 
-  it('hands the screen to the homepage only when the exit fade starts', () => {
+  it('holds the homepage until the exit fade has finished', () => {
     render(
       <WebsiteEntranceGate>
         <div data-testid="home">Home</div>
@@ -52,7 +51,12 @@ describe('WebsiteEntranceGate', () => {
 
     expect(getHomeIntroPhase()).toBe('pending')
     act(() => {
-      vi.advanceTimersByTime(2699)
+      vi.advanceTimersByTime(ENTRANCE_DURATION_MS - 301)
+    })
+    expect(getHomeIntroPhase()).toBe('pending')
+
+    act(() => {
+      vi.advanceTimersByTime(300)
     })
     expect(getHomeIntroPhase()).toBe('pending')
 

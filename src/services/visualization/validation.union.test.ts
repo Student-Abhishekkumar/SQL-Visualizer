@@ -2,15 +2,6 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { SQLiteDatabase } from '../database/sqliteService'
 import { simulateAndValidate } from './validation'
 
-/**
- * SQLite parity for UNION / UNION ALL.
- *
- * The seeded tables deliberately contain duplicate rows and NULLs, so
- * UNION duplicate elimination (NULL included), UNION ALL preservation,
- * left-associative folding, compound ORDER BY / LIMIT and independent
- * branch parity are all compared with SQLite itself.
- */
-
 let db: SQLiteDatabase
 
 beforeEach(async () => {

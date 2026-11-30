@@ -3,11 +3,6 @@ import { interpretQuery } from './astInterpreter'
 import { detectCorrelation } from './correlation'
 import { simulateQuery, type TableData } from './simulator'
 
-/**
- * Correlation detection must catch both qualified and unqualified outer
- * references, while respecting SQL's innermost-scope rule.
- */
-
 const TABLES: Record<string, TableData> = {
   employees: {
     columns: ['id', 'name', 'salary', 'age'],
@@ -47,7 +42,6 @@ describe('detectCorrelation', () => {
   })
 
   it('detects an unqualified outer reference', () => {
-    // `salary` exists only in the outer employees table.
     const finding = detect(
       OUTER,
       'SELECT AVG(budget) FROM departments WHERE budget > salary',
@@ -63,7 +57,6 @@ describe('detectCorrelation', () => {
   })
 
   it('treats a column present in both scopes as local (inner scope wins)', () => {
-    // Both employees and teams have `salary`; SQL resolves it to teams.
     const finding = detect(OUTER, 'SELECT AVG(salary) FROM teams')
     expect(finding.correlated).toBe(false)
   })
@@ -77,7 +70,6 @@ describe('detectCorrelation', () => {
   })
 
   it('does not mark an unknown unqualified column as correlated', () => {
-    // The simulator’s normal unknown-column error is the honest result.
     const finding = detect(OUTER, 'SELECT AVG(budget) FROM departments WHERE budget > nope')
     expect(finding.correlated).toBe(false)
   })

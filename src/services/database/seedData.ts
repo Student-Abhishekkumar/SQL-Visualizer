@@ -1,12 +1,5 @@
-/**
- * University Database — the seeded sample dataset.
- * Schema uses real PRIMARY KEY / FOREIGN KEY constraints so the
- * explorer, joins and (later) visualizations can rely on them.
- */
-
 export const UNIVERSITY_DB_NAME = 'University Database'
 
-/** Table creation DDL. Executed once when no persisted snapshot exists. */
 export const SCHEMA_SQL = `
 PRAGMA foreign_keys = ON;
 
@@ -39,7 +32,6 @@ CREATE TABLE employee_projects (
 );
 `
 
-/** Sample rows matching the documented dataset. */
 export const SEED_SQL = `
 INSERT INTO departments (id, department_name, location) VALUES
   (1, 'Engineering', 'Delhi'),
@@ -72,7 +64,6 @@ INSERT INTO employee_projects (id, employee_id, project_id) VALUES
   (7, 8, 2);
 `
 
-/** Tables in dependency order (parents first) — useful for Stage 2. */
 export const SEED_TABLE_ORDER = [
   'departments',
   'employees',

@@ -1,10 +1,3 @@
-/**
- * Theme registry shared by the settings UI, the theme provider and the
- * Monaco editor. The CSS custom properties for each theme live in
- * `index.css` (`[data-theme='…']`); this module owns identity, grouping,
- * light/dark mode, preview swatches and persistence keys.
- */
-
 export type ThemeId =
   | 'light'
   | 'dark'
@@ -25,7 +18,6 @@ export interface ThemeDefinition {
   group: ThemeGroup
   mode: ThemeMode
   description: string
-  /** Swatches used by the theme selector preview. */
   preview: {
     bg: string
     surface: string
@@ -129,7 +121,6 @@ export function themeById(id: ThemeId): ThemeDefinition {
   return THEMES.find((theme) => theme.id === id) ?? THEMES[1]!
 }
 
-/** Light/dark mode of a theme, used for the `dark` class and color-scheme. */
 export function themeMode(id: ThemeId): ThemeMode {
   return themeById(id).mode
 }

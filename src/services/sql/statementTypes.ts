@@ -1,27 +1,15 @@
 import type { StatementType } from '../../types/query'
 
-/**
- * Dependency-free SQL statement classification.
- *
- * The full AST parser (`node-sql-parser`, ~250 kB with its big-integer
- * dependency) is only needed by the visualization engine, which is loaded
- * on demand. Database execution, persistence and the result panels only
- * need a statement's leading keyword, so they use this lightweight
- * classifier instead of pulling the parser into the initial bundle.
- */
-
 const KNOWN_TYPES: readonly StatementType[] = [
   'SELECT', 'INSERT', 'UPDATE', 'DELETE', 'CREATE', 'DROP', 'ALTER',
   'REPLACE', 'PRAGMA', 'BEGIN', 'COMMIT', 'ROLLBACK', 'VACUUM',
   'ANALYZE', 'EXPLAIN',
 ]
 
-/** Statement types that change data or schema (relevant for persistence). */
 const MUTATING_TYPES: ReadonlySet<StatementType> = new Set([
   'INSERT', 'UPDATE', 'DELETE', 'CREATE', 'DROP', 'ALTER', 'REPLACE', 'VACUUM',
 ])
 
-/** Data-changing statements whose rows-modified count is meaningful. */
 export function isMutatingStatementType(type: StatementType): boolean {
   return MUTATING_TYPES.has(type)
 }
@@ -31,7 +19,6 @@ function normalizeTypeKeyword(keyword: string): StatementType {
   return KNOWN_TYPES.find((type) => type === upper) ?? 'UNKNOWN'
 }
 
-/** Remove line and block comments, preserving string literals. */
 function stripComments(sql: string): string {
   let out = ''
   let index = 0
@@ -75,11 +62,6 @@ function stripComments(sql: string): string {
   return out
 }
 
-/**
- * First DML keyword at parenthesis depth 0. This is what distinguishes the
- * real statement in a `WITH … SELECT/INSERT/UPDATE/DELETE` CTE query from
- * the SELECTs inside its CTE bodies.
- */
 function firstTopLevelDml(sql: string): StatementType {
   const dml = new Set(['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'REPLACE'])
   let depth = 0
@@ -109,10 +91,6 @@ function firstTopLevelDml(sql: string): StatementType {
   return 'UNKNOWN'
 }
 
-/**
- * Classify a single statement. Uses the leading keyword and, for CTE
- * queries, the first top-level DML keyword. Never throws.
- */
 export function classifyStatementType(sql: string): StatementType {
   const stripped = stripComments(sql).trim()
   if (stripped === '') return 'UNKNOWN'
@@ -120,7 +98,6 @@ export function classifyStatementType(sql: string): StatementType {
   const keyword = match?.[1] ?? ''
   const upper = keyword.toUpperCase()
   if (upper === 'WITH') return firstTopLevelDml(stripped)
-  // EXPLAIN prefixes the statement it explains.
   if (upper === 'EXPLAIN') {
     const rest = stripped.replace(/^EXPLAIN\b/i, '').replace(/^QUERY\s+PLAN\b/i, '').trim()
     return rest === '' ? 'EXPLAIN' : classifyStatementType(rest)

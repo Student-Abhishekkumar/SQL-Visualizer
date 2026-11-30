@@ -9,11 +9,6 @@ import {
 } from '../services/persistence/persistenceService'
 import type { HistoryEntry, QueryExecutionResult } from '../types/query'
 
-/**
- * History/saved-query behavior with a real (fake-indexeddb) IndexedDB,
- * proving persistence across simulated refreshes.
- */
-
 function makeResult(overrides: Partial<QueryExecutionResult> = {}): QueryExecutionResult {
   return {
     success: true,
@@ -41,7 +36,6 @@ function makeHistoryEntry(index: number): HistoryEntry {
   }
 }
 
-/** Seed legacy overflow directly, bypassing the new capped write API. */
 async function seedHistory(entries: readonly HistoryEntry[]): Promise<void> {
   const request = indexedDB.open('sql-visualizer')
   const db = await new Promise<IDBDatabase>((resolve, reject) => {
@@ -60,7 +54,6 @@ async function seedHistory(entries: readonly HistoryEntry[]): Promise<void> {
 }
 
 beforeEach(async () => {
-  // Reset the module state and underlying storage between tests.
   useHistoryStore.setState({
     history: [],
     savedQueries: [],
@@ -98,12 +91,10 @@ describe('historyStore', () => {
   it('persists entries so a "refresh" reloads them from IndexedDB', async () => {
     useHistoryStore.getState().recordExecution(makeResult({ query: 'SELECT 42' }))
 
-    // Simulate reload: re-read from storage.
     const restored = await loadHistory()
     expect(restored).toHaveLength(1)
     expect(restored[0]?.sql).toBe('SELECT 42')
 
-    // And the store hydrates from storage.
     await useHistoryStore.getState().loadFromStorage()
     expect(useHistoryStore.getState().history[0]?.sql).toBe('SELECT 42')
   })
@@ -208,7 +199,6 @@ describe('saved queries', () => {
     const store = useHistoryStore.getState()
     await store.addSavedQuery('My query', 'SELECT 7')
 
-    // Simulate reload.
     const restored = await loadSavedQueries()
     expect(restored).toHaveLength(1)
     expect(restored[0]?.name).toBe('My query')

@@ -54,7 +54,6 @@ function composite(foreground: Rgba, background: Rgba): Rgba {
   }
 }
 
-/** Composite translucent colours over the app's dark page base. */
 const PAGE_BASE: Rgba = { r: 11, g: 18, b: 32, a: 1 }
 
 function luminance(value: string): number {

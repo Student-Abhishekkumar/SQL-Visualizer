@@ -1,6 +1,5 @@
 import { detectStatementType, getParseError, parseSql } from '../sql/sqlParser'
 
-/** Conservative DDL forms accepted by the isolated schema preview. */
 export type SupportedDdl =
   | { operation: 'CREATE_TABLE'; sql: string; table: string; ifNotExists: boolean }
   | {
@@ -28,7 +27,6 @@ export type DdlInterpretation =
   | { supported: true; statement: SupportedDdl }
   | { supported: false; reasons: string[] }
 
-// node-sql-parser's DDL AST is not fully typed. Keep that boundary here.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Raw = any
 
@@ -54,11 +52,6 @@ function mainTable(raw: Raw, operation: string): string | { error: string } {
   return table.table
 }
 
-/**
- * Parse DROP INDEX directly. node-sql-parser 5.4 rejects this SQLite form,
- * including the optional IF EXISTS. This small lexer intentionally accepts
- * nothing else; quoted identifiers and comments remain supported.
- */
 function interpretDropIndex(sql: string): DdlInterpretation | null {
   let offset = 0
   const skip = (): void => {
@@ -139,7 +132,6 @@ function interpretDropIndex(sql: string): DdlInterpretation | null {
   return { supported: true, statement: { operation: 'DROP_INDEX', sql, index, ifExists } }
 }
 
-/** Parse and classify the only DDL forms allowed to enter isolated execution. */
 export function interpretDdl(statements: string[]): DdlInterpretation {
   if (statements.length === 0) return unsupported('There is no SQL statement to visualize.')
   if (statements.length > 1) {
@@ -205,7 +197,6 @@ export function interpretDdl(statements: string[]): DdlInterpretation {
       statement: { operation: 'DROP_TABLE', sql, table, ifExists: ast.prefix != null },
     }
   }
-
 
   if (type === 'ALTER') {
     const table = mainTable(ast.table, 'ALTER TABLE')

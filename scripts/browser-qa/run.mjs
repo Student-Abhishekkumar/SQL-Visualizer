@@ -1,17 +1,3 @@
-/**
- * Browser QA suite for SQL Visualizer (Stage 8G).
- *
- * Drives a real headless Chrome through the DevTools Protocol with no added
- * dependency. Expects a dev server (default http://127.0.0.1:5173/) unless
- * QA_MANAGED_SERVER=1, in which case it starts and stops one itself.
- *
- * Checkpoints:
- *   A  app smoke test
- *   B  SELECT / nested / CTE / compound Canvas structure
- *   C  DML / DDL visualization and database preview safety
- *   D  Canvas interactions, inspector and playback
- *   E  visual quality, performance and final regression sweep
- */
 import { spawn } from 'node:child_process'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -39,7 +25,6 @@ function section(title) {
   console.log(`\n=== ${title} ===`)
 }
 
-/** Start a Vite dev server when the suite must be self-contained. */
 async function startServer() {
   const child = spawn(
     process.execPath,
@@ -53,7 +38,6 @@ async function startServer() {
       const response = await fetch(APP_URL)
       if (response.ok) return child
     } catch {
-      /* not listening yet */
     }
     await sleep(200)
   }
@@ -69,24 +53,17 @@ async function stopServer(child) {
       child.kill('SIGKILL')
     }
   } catch {
-    /* best effort */
   }
 }
-
-// ---------------------------------------------------------------------------
-// Page helpers
-// ---------------------------------------------------------------------------
 
 async function preparePage(page) {
   await page.waitFor(`Boolean(window.__sqlviz)`, { label: 'dev bridge', timeout: 60_000 })
   await page.waitFor(`window.__sqlviz.databases().length > 0`, { label: 'database initialized', timeout: 60_000 })
   await page.waitFor(`Boolean(window.__sqlviz.getTrace().sessionId !== undefined)`, { label: 'trace summary available' })
   await sleep(300)
-  // Elapsed since navigation start: how long a user waits for a usable app.
   return page.evaluate(`Math.round(performance.now())`)
 }
 
-/** Visualize a query through the real toolbar button. */
 async function visualize(page, sql) {
   await page.evaluate(`window.__sqlviz.setView('query')`)
   await sleep(150)
@@ -103,7 +80,6 @@ async function visualize(page, sql) {
   return page.evaluate(`window.__sqlviz.getTrace()`)
 }
 
-/** Visualize and require a successful trace. */
 async function visualizeOk(page, sql) {
   const state = await visualize(page, sql)
   if (state.trace === null) {
@@ -150,7 +126,6 @@ async function canvasSnapshot(page) {
   })()`)
 }
 
-/** Operation stages in vertical pipeline order. */
 function operationStages(snapshot) {
   return snapshot.nodes
     .filter((node) => node.kind === 'operation')
@@ -158,7 +133,6 @@ function operationStages(snapshot) {
     .map((node) => node.stage)
 }
 
-/** Click the playback control that jumps to the last event. */
 async function jumpToFinal(page) {
   await page.click('[aria-label="Jump to final result"]')
   await page.waitFor(`window.__sqlviz.getPlayback().finished === true`, { label: 'playback finished' })
@@ -180,7 +154,6 @@ function overlaps(snapshot, tolerance = 2) {
   return pairs
 }
 
-/** Structural invariants that must hold for every rendered graph. */
 function graphInvariants(group, name, state, snapshot) {
   const trace = state.trace
   const ids = snapshot.nodes.map((node) => node.id)
@@ -235,10 +208,6 @@ function graphInvariants(group, name, state, snapshot) {
   )
 }
 
-// ---------------------------------------------------------------------------
-// Checkpoint A — smoke
-// ---------------------------------------------------------------------------
-
 async function checkpointA(page, report) {
   section('Checkpoint A — application smoke test')
 
@@ -265,9 +234,6 @@ async function checkpointA(page, report) {
   const sidebarText = await page.evaluate(`document.querySelector('aside')?.innerText ?? ''`)
   check('A', 'sidebar renders table names', ['employees', 'departments', 'projects'].every((name) => sidebarText.includes(name)))
 
-  // Editor accepts real keyboard input (not just store injection).
-  // Monaco is lazy-loaded behind Suspense. Wait for the real editor rather
-  // than assuming the database-ready state also means its chunk has loaded.
   await page.evaluate(`window.__sqlviz.setView('query')`)
   await page.waitFor(
     `(() => {
@@ -290,7 +256,6 @@ async function checkpointA(page, report) {
     check('A', 'editor accepts typed input', false, 'Monaco editor view not found')
   }
 
-  // Normal Run path executes SQL.
   await page.evaluate(`window.__sqlviz.setEditor('SELECT name, salary FROM employees ORDER BY salary DESC LIMIT 3')`)
   await page.evaluate(`window.__sqlviz.setView('query')`)
   await sleep(150)
@@ -305,14 +270,12 @@ async function checkpointA(page, report) {
   check('A', 'no failed requests', report.failedRequests.length === 0, report.failedRequests.slice(0, 3).join(' | '))
   check('A', 'no 4xx/5xx responses', report.badResponses.length === 0, report.badResponses.slice(0, 3).join(' | '))
 
-  // Visualize produces a graph.
   const state = await visualizeOk(page, 'SELECT * FROM employees;')
   check('A', 'Visualize produces a Canvas graph', state.trace !== null)
   const snapshot = await canvasSnapshot(page)
   check('A', 'Canvas renders nodes', snapshot.nodes.length > 0, `${snapshot.nodes.length} nodes`)
   check('A', 'Canvas renders edges', snapshot.edges.length > 0, `${snapshot.edges.length} edges`)
 
-  // Flow <-> Table view switch inside the visualization workspace.
   await page.clickByText('Table')
   await page.waitFor(`document.querySelectorAll('[data-node-id]').length === 0 || !document.querySelector('[role="application"]')?.offsetParent`, {
     label: 'table view active',
@@ -328,10 +291,6 @@ async function checkpointA(page, report) {
 
   report.artifacts.push(await page.screenshot('A-smoke-canvas.png'))
 }
-
-// ---------------------------------------------------------------------------
-// Checkpoint B — SELECT, nested, CTE, compound
-// ---------------------------------------------------------------------------
 
 const SELECT_CASES = [
   { name: 'SELECT *', sql: 'SELECT * FROM employees;', ops: ['SELECT'] },
@@ -361,8 +320,6 @@ async function checkpointB(page, report) {
   for (const testCase of SELECT_CASES) {
     const state = await visualizeOk(page, testCase.sql)
     const initial = await canvasSnapshot(page)
-    // Progressive reveal: before playback runs, no stage has produced data,
-    // so only the always-available source node carries rows.
     check(
       'B',
       `${testCase.name}: no stage data revealed before playback`,
@@ -390,7 +347,6 @@ async function checkpointB(page, report) {
       sql: 'SELECT name FROM employees WHERE department_id IN (SELECT id FROM departments WHERE location = \'New York\');',
     },
     {
-      // Correlation is a documented limitation; this EXISTS is independent.
       name: 'EXISTS subquery',
       sql: 'SELECT name FROM employees WHERE EXISTS (SELECT 1 FROM employee_projects WHERE project_id = 1);',
     },
@@ -460,7 +416,6 @@ async function checkpointB(page, report) {
     report.artifacts.push(await page.screenshot(`B-${testCase.name.replace(/[^a-z0-9]+/gi, '-')}.png`))
   }
 
-  // Empty result must still be a completed, honest visualization.
   section('Checkpoint B — empty result honesty')
   const emptyState = await visualizeOk(page, 'SELECT * FROM employees WHERE 1 = 0;')
   const emptySnapshot = await canvasSnapshot(page)
@@ -473,8 +428,6 @@ async function checkpointB(page, report) {
   graphInvariants('B', 'empty result', emptyState, emptyCompleted)
   report.artifacts.push(await page.screenshot('B-empty-result.png'))
 
-  // Correlated subqueries are a documented limitation: the visualization must
-  // be refused honestly and leave no partial graph behind.
   const correlated = await visualize(
     page,
     'SELECT name FROM employees e WHERE EXISTS (SELECT 1 FROM employee_projects p WHERE p.employee_id = e.id);',
@@ -491,11 +444,6 @@ async function checkpointB(page, report) {
   check('B', 'refused visualization leaves no partial graph', correlatedCanvas.nodes.length === 0, `${correlatedCanvas.nodes.length} nodes`)
 }
 
-// ---------------------------------------------------------------------------
-// Checkpoint C — DML / DDL and preview safety
-// ---------------------------------------------------------------------------
-
-/** Full live-database capture: catalog plus every table's rows. */
 async function captureDatabase(page) {
   return page.evaluate(`(() => {
     const schema = window.__sqlviz.query(
@@ -646,7 +594,6 @@ async function checkpointC(page, report) {
       !snapshot.nodes.some((node) => node.kind === 'operation' && node.stage === 'TARGET'),
     )
     const ops = operationStages(snapshot)
-    // TARGET is a source-like table snapshot, not an operation node.
     const expectedOps = state.trace.stages.filter((stage) => stage !== 'TARGET')
     check(
       'C',
@@ -722,8 +669,6 @@ async function checkpointC(page, report) {
     report.artifacts.push(await page.screenshot(`C-${testCase.name.replace(/[^a-z0-9]+/gi, '-')}.png`))
   }
 
-  // Persistence: a reload restores from IndexedDB. Previewing must not have
-  // changed what was persisted.
   await page.reload()
   await preparePage(page)
   const reloaded = await captureDatabase(page)
@@ -731,7 +676,6 @@ async function checkpointC(page, report) {
   check('C', 'active database restored after reload', reloaded.activeId === baseline.activeId, `${reloaded.activeId}`)
   report.artifacts.push(await page.screenshot('C-after-reload.png'))
 
-  // Normal writable Run path must still mutate the real database.
   section('Checkpoint C — normal writable Run')
   const historyBefore = await page.evaluate(`window.__sqlviz.history().length`)
   await page.evaluate(`window.__sqlviz.setView('query')`)
@@ -743,11 +687,9 @@ async function checkpointC(page, report) {
   const salary = await page.evaluate(`window.__sqlviz.query('SELECT salary FROM employees WHERE id = 1').values[0][0]`)
   check('C', 'Run writes to the real database', salary === 50000, `salary=${salary}`)
 
-  // Preview must not have applied the same change earlier.
   const afterRun = await captureDatabase(page)
   check('C', 'writable Run is the only thing that changed data', canonicalDatabase(afterRun) !== canonicalDatabase(baseline))
 
-  // Reset restores the seeded template.
   await page.evaluate(`window.__sqlviz.resetDatabase()`)
   await page.waitFor(`window.__sqlviz.query('SELECT salary FROM employees WHERE id = 1')?.values[0][0] === 45000`, {
     label: 'database reset',
@@ -756,7 +698,6 @@ async function checkpointC(page, report) {
   const reset = await captureDatabase(page)
   check('C', 'reset restores the seeded database', canonicalDatabase(reset) === canonicalDatabase(baseline))
 
-  // Real index drop: create it writable, preview the drop, then run it.
   await page.evaluate(`window.__sqlviz.setEditor('CREATE INDEX qa_tmp_index ON employees(name)')`)
   await sleep(200)
   const historyBeforeIndex = await page.evaluate(`window.__sqlviz.history().length`)
@@ -768,7 +709,6 @@ async function checkpointC(page, report) {
   )
   check('C', 'writable Run creates the QA index', indexExists === 1)
 
-  // A genuinely existing index makes CREATE INDEX IF NOT EXISTS a real no-op.
   const afterIndexCreate = await captureDatabase(page)
   const indexNoOp = await visualizeOk(page, 'CREATE INDEX IF NOT EXISTS qa_tmp_index ON employees(name)')
   await jumpToFinal(page)
@@ -811,11 +751,6 @@ async function checkpointC(page, report) {
   check('C', 'database restored after writable tests', canonicalDatabase(await captureDatabase(page)) === canonicalDatabase(baseline))
 }
 
-// ---------------------------------------------------------------------------
-// Checkpoint D — Canvas interactions, inspector and playback
-// ---------------------------------------------------------------------------
-
-/** Camera transform plus canvas viewport. */
 async function camera(page) {
   return page.evaluate(`(() => {
     const surface = document.querySelector('[role="application"]')
@@ -850,10 +785,8 @@ async function checkpointD(page, report) {
   await page.click('[aria-label="Reset view"]')
   await sleep(350)
 
-  // The completed graph is the authoritative node set for the whole session.
   const fullNodeIds = (await canvasSnapshot(page)).nodes.map((node) => node.id).sort()
 
-  // --- Zoom ---------------------------------------------------------------
   const startCamera = await camera(page)
   const startNodes = await canvasSnapshot(page)
   const anchor = startNodes.nodes.find((node) => node.id === 'final') ?? startNodes.nodes[startNodes.nodes.length - 1]
@@ -920,7 +853,6 @@ async function checkpointD(page, report) {
     `zoom=${resetCamera.zoomLabel} top=${Math.round(topMostResetNode - resetCamera.canvas.y)}px`,
   )
 
-  // --- Pan ----------------------------------------------------------------
   const panStart = await camera(page)
   const emptyPoint = { x: panStart.canvas.x + 36, y: panStart.canvas.y + 36 }
   await page.drag(emptyPoint, { x: emptyPoint.x + 120, y: emptyPoint.y + 70 })
@@ -939,7 +871,6 @@ async function checkpointD(page, report) {
   const panAfterShift = await camera(page)
   check('D', 'shift+wheel pans horizontally', Math.abs(panAfterShift.panX - panBeforeShift.panX) > 4, `Δx ${Math.round(panAfterShift.panX - panBeforeShift.panX)}`)
 
-  // --- Node drag and click threshold --------------------------------------
   await page.click('[aria-label="Reset view"]')
   await sleep(300)
   const dragStartNodes = await canvasSnapshot(page)
@@ -960,8 +891,6 @@ async function checkpointD(page, report) {
   )
   check('D', 'dragging a node does not pan the canvas', Math.abs(dragCameraAfter.panX - dragCamera.panX) < 2 && Math.abs(dragCameraAfter.panY - dragCamera.panY) < 2)
 
-  // Negative-coordinate layout: a node can be dragged left of the graph
-  // origin and keeps that placement through camera changes.
   const graphPoint = (cameraState, rect) => ({
     x: (rect.x - cameraState.canvas.x - cameraState.panX) / cameraState.zoom,
     y: (rect.y - cameraState.canvas.y - cameraState.panY) / cameraState.zoom,
@@ -988,9 +917,6 @@ async function checkpointD(page, report) {
     `(${Math.round(negativeGraph.x)}, ${Math.round(negativeGraph.y)}) → (${Math.round(negativeReset.x)}, ${Math.round(negativeReset.y)})`,
   )
 
-  // A tiny movement is still a click, not a drag.
-  // Re-read the target after the negative-coordinate drag and camera reset;
-  // its earlier screen rectangle is no longer a valid hit target.
   const clickTargetId = (afterNodeDrag.nodes.find((node) => node.kind === 'operation' && node.id !== dragTarget.id) ?? moved).id
   const clickTarget = findNode(resetNodes, clickTargetId)
   if (clickTarget === undefined) throw new Error(`Click target disappeared: ${clickTargetId}`)
@@ -1002,8 +928,6 @@ async function checkpointD(page, report) {
   const selectedAfterTinyMove = await page.evaluate(`document.querySelector('[role="application"]').getAttribute('data-selected-node')`)
   check('D', 'a sub-threshold move still selects the node', selectedAfterTinyMove === clickTarget.id, `selected=${selectedAfterTinyMove} expected=${clickTarget.id}`)
 
-  // --- Hover upstream ------------------------------------------------------
-  // Fit first so the hover target is guaranteed to be inside the viewport.
   await page.click('[aria-label="Fit to screen"]')
   await sleep(350)
   const fitCamera = await camera(page)
@@ -1015,7 +939,6 @@ async function checkpointD(page, report) {
       node.rect.bottom <= fitCamera.canvas.y + fitCamera.canvas.height,
   )
   if (hoverTarget === undefined) throw new Error('Final node is not visible for the hover test')
-  // Move to a neutral point first so the pointer actually enters the node.
   await page.hoverAt(fitCamera.canvas.x + 20, fitCamera.canvas.y + 20)
   await sleep(150)
   await page.hoverAt(centerOf(hoverTarget).x, centerOf(hoverTarget).y)
@@ -1030,7 +953,6 @@ async function checkpointD(page, report) {
   await page.hoverAt(fitCamera.canvas.x + 20, fitCamera.canvas.y + 20)
   await sleep(200)
 
-  // --- Inspector -----------------------------------------------------------
   const inspectorTarget = (await canvasSnapshot(page)).nodes.find((node) => node.kind === 'operation')
   await page.clickAt(centerOf(inspectorTarget).x, centerOf(inspectorTarget).y)
   await page.waitFor(`Boolean(document.querySelector('[role="dialog"][aria-label="Node inspector"]'))`, { label: 'inspector open' })
@@ -1051,8 +973,6 @@ async function checkpointD(page, report) {
     check('D', `inspector ${tab} tab activates`, active === 'true' && panel)
   }
 
-  // Drag the inspector by its header. It is clamped to the workspace, so
-  // move it upward first to guarantee headroom.
   const headerPoint = await page.rect('[data-testid="node-inspector-header"]')
   await page.drag({ x: headerPoint.x, y: headerPoint.y }, { x: headerPoint.x, y: headerPoint.y - 180 })
   await sleep(250)
@@ -1067,7 +987,6 @@ async function checkpointD(page, report) {
     `Δ(${Math.round(raisedInspector.x - inspectorRects.x)}, ${Math.round(raisedInspector.y - inspectorRects.y)})`,
   )
 
-  // Resize from the bottom-right handle (there is headroom after raising it).
   const resizeHandle = await page.rect('[role="dialog"][aria-label="Node inspector"] [data-edge="se"]')
   if (resizeHandle !== null) {
     const beforeResize = await page.evaluate(`(() => {
@@ -1093,8 +1012,6 @@ async function checkpointD(page, report) {
     check('D', 'inspector can be resized from its corner', false, 'resize handle missing')
   }
 
-  // Dragging back down must follow the pointer vertically. Horizontal travel
-  // depends on the actual space remaining before the workspace's right bound.
   const headerAgain = await page.rect('[data-testid="node-inspector-header"]')
   const beforeDownDrag = await page.evaluate(`(() => {
     const rect = document.querySelector('[role="dialog"][aria-label="Node inspector"]').getBoundingClientRect()
@@ -1115,7 +1032,6 @@ async function checkpointD(page, report) {
     `Δ(${Math.round(afterDownDrag.x - beforeDownDrag.x)}, ${Math.round(afterDownDrag.y - beforeDownDrag.y)}) expected Δx=${Math.round(expectedRightTravel)}`,
   )
 
-  // The inspector must not follow Canvas panning.
   const inspectorBeforePan = await page.evaluate(`(() => {
     const rect = document.querySelector('[role="dialog"][aria-label="Node inspector"]').getBoundingClientRect()
     return { x: rect.x, y: rect.y }
@@ -1134,7 +1050,6 @@ async function checkpointD(page, report) {
     Math.abs(inspectorAfterPan.x - inspectorBeforePan.x) < 2 && Math.abs(inspectorAfterPan.y - inspectorBeforePan.y) < 2,
   )
 
-  // Minimize, then restore from the dock.
   await page.click('[aria-label="Minimize node inspector"]')
   await sleep(250)
   const minimized = await page.evaluate(`(() => {
@@ -1168,7 +1083,6 @@ async function checkpointD(page, report) {
   const closed = await page.evaluate(`document.querySelector('[role="dialog"][aria-label="Node inspector"]') === null`)
   check('D', 'inspector closes', closed === true)
 
-  // --- Playback ------------------------------------------------------------
   await page.click('[aria-label="Restart visualization"]')
   await sleep(250)
   const playbackStart = await page.evaluate(`window.__sqlviz.getPlayback()`)
@@ -1186,9 +1100,6 @@ async function checkpointD(page, report) {
   const afterPrevious = await page.evaluate(`window.__sqlviz.getPlayback()`)
   check('D', 'previous event rewinds playback', afterPrevious.eventIndex === 1, `index=${afterPrevious.eventIndex}`)
 
-  // Seeking must never change the graph itself. Nodes that have not produced
-  // data yet are intentionally hidden, so compare identity against the
-  // completed graph rather than against DOM presence.
   const playbackNodeIds = []
   const playbackStatuses = []
   const seekIndexes = []
@@ -1245,7 +1156,6 @@ async function checkpointD(page, report) {
 
   report.artifacts.push(await page.screenshot('D-interactions.png'))
 
-  // Changing the query after completion must replace the graph entirely.
   const beforeChange = (await canvasSnapshot(page)).nodes.map((node) => node.id)
   await visualizeOk(page, 'SELECT name FROM employees WHERE salary > 40000;')
   await jumpToFinal(page)
@@ -1256,10 +1166,6 @@ async function checkpointD(page, report) {
   graphInvariants('D', 'query changed after completion', await page.evaluate(`window.__sqlviz.getTrace()`), afterChange)
   report.artifacts.push(await page.screenshot('D-after-query-change.png'))
 }
-
-// ---------------------------------------------------------------------------
-// Checkpoint E — visual quality, performance and regression sweep
-// ---------------------------------------------------------------------------
 
 const LARGE_QUERY = `SELECT e.name, d.department_name, p.project_name
 FROM employees e
@@ -1273,7 +1179,6 @@ LIMIT 10;`
 async function checkpointE(page, report) {
   section('Checkpoint E — visual quality, performance and regression sweep')
 
-  // --- Visual quality at three sizes --------------------------------------
   const visualCases = [
     { name: 'small', sql: 'SELECT name FROM employees WHERE id = 1;' },
     {
@@ -1304,8 +1209,6 @@ async function checkpointE(page, report) {
     )
     check('E', `${testCase.name} graph: fit-to-screen shows every node`, outside.length === 0, outside.map((node) => node.id).join(', '))
 
-    // Titles must be readable: any visually truncated title must expose the
-    // full text through its tooltip.
     const clippedTitles = await page.evaluate(`(() => {
       return [...document.querySelectorAll('[data-node-id]')]
         .map((node) => {
@@ -1322,7 +1225,6 @@ async function checkpointE(page, report) {
     report.artifacts.push(await page.screenshot(`E-${testCase.name}-fit.png`))
   }
 
-  // --- Performance --------------------------------------------------------
   const perfState = await (async () => {
     const started = Date.now()
     const state = await visualizeOk(page, LARGE_QUERY)
@@ -1336,8 +1238,6 @@ async function checkpointE(page, report) {
   await page.click('[aria-label="Restart visualization"]')
   await sleep(200)
 
-  // DOM identity must survive playback: React reuses node elements rather
-  // than rebuilding the graph on every event.
   await page.evaluate(`(() => {
     const element = document.querySelector('[data-node-id="final"]')
     if (element !== null) element.dataset.qaMark = 'survives'
@@ -1357,7 +1257,6 @@ async function checkpointE(page, report) {
   check('E', 'playback steps stay responsive', averageStep < 400, `${Math.round(averageStep)}ms average`)
   report.metrics.playbackStepMs = Math.round(averageStep)
 
-  // Repeated visualization must not accumulate nodes or leak DOM.
   const repeatedCounts = []
   const repeatStart = Date.now()
   for (let index = 0; index < 6; index += 1) {
@@ -1376,14 +1275,11 @@ async function checkpointE(page, report) {
   report.metrics.repeatVisualizeMs = repeatMs
   report.metrics.nodeCounts = repeatedCounts
 
-  // --- Bundle -------------------------------------------------------------
   const assets = await page.evaluate(`performance.getEntriesByType('resource')
     .filter((entry) => entry.name.endsWith('.js'))
     .reduce((total, entry) => total + (entry.transferSize || 0), 0)`)
   report.metrics.initialJsTransfer = assets
 
-  // Final regression sweep: the seeded database is still intact and the
-  // console stayed clean throughout the whole suite.
   const finalDb = await captureDatabase(page)
   check('E', 'database remains complete at the end of the suite', Object.keys(finalDb.tables).length === 4, Object.keys(finalDb.tables).join(', '))
   check('E', 'employees table still has its seeded rows', finalDb.tables.employees?.rows.length === 8, `${finalDb.tables.employees?.rows.length}`)
@@ -1394,10 +1290,6 @@ async function checkpointE(page, report) {
 
   report.artifacts.push(await page.screenshot('E-final.png'))
 }
-
-// ---------------------------------------------------------------------------
-// Entry point
-// ---------------------------------------------------------------------------
 
 async function main() {
   await mkdir(OUT, { recursive: true })

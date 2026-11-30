@@ -81,9 +81,6 @@ describe('DDL playback and explanations', () => {
     expect(view.completedStageKeys).toEqual(['ORIGINAL_SCHEMA', 'ALTER_OPERATION', 'SCHEMA_TRANSFORMATION'])
     const state = deriveFlowState(graph, new Set(view.completedStageKeys), view.activeStageKey, view.finished)
     expect(state.nodes['data-SCHEMA_TRANSFORMATION']).toBe('completed')
-    // The terminal snapshot is the final node itself, so no duplicate data
-    // node is created for RESULTING_SCHEMA and the result stays unrevealed
-    // until its own stage completes.
     expect(graph.nodes.some((node) => node.id === 'data-RESULTING_SCHEMA')).toBe(false)
     expect(state.nodes.final).toBe('pending')
     const end = foldEvents(trace.events, trace.events.length - 1)

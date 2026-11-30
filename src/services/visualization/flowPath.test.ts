@@ -2,12 +2,6 @@ import { describe, expect, it } from 'vitest'
 import type { FlowGraph, FlowGraphEdge, FlowGraphNode } from '../../types/flowGraph'
 import { traceUpstreamPath } from './flowPath'
 
-/**
- * Pure traversal tests for selection-based path tracing. Synthetic graphs
- * keep the assertions about topology precise: linear chains, shared JOIN
- * inputs, grouped pipelines, rejected branches and cycles.
- */
-
 function node(id: string): FlowGraphNode {
   return {
     id,
@@ -71,7 +65,6 @@ describe('traceUpstreamPath', () => {
     expect(path.hasSelection).toBe(true)
     expect(sorted(path.nodeIds)).toEqual(['FROM', 'SELECT', 'WHERE'])
     expect(sorted(path.edgeIds)).toEqual(['edge-FROM-WHERE', 'edge-WHERE-SELECT'])
-    // Breadth-first from the selected node: direct input first.
     expect(path.orderedEdgeIds).toEqual(['edge-WHERE-SELECT', 'edge-FROM-WHERE'])
     expect(path.edgeDepths.get('edge-WHERE-SELECT')).toBe(1)
     expect(path.edgeDepths.get('edge-FROM-WHERE')).toBe(2)
@@ -91,7 +84,6 @@ describe('traceUpstreamPath', () => {
       'edge-departments-JOIN',
       'edge-employees-JOIN',
     ])
-    // Downstream branches never appear in an upstream trace.
     expect(joinPath.nodeIds.has('RESULT')).toBe(false)
 
     const resultPath = traceUpstreamPath(graph, 'RESULT')
@@ -151,14 +143,12 @@ describe('traceUpstreamPath', () => {
   })
 
   it('visits shared ancestors once and survives cycles', () => {
-    // A deliberately malformed cycle: A → B → C → A.
     const graph = makeGraph(pairs(['A', 'B'], ['B', 'C'], ['C', 'A']))
     const path = traceUpstreamPath(graph, 'C')
     expect(sorted(path.nodeIds)).toEqual(['A', 'B', 'C'])
     expect(path.edgeIds.size).toBe(3)
     expect(path.orderedEdgeIds).toHaveLength(3)
 
-    // A diamond visits the shared ancestor through both edges exactly once.
     const diamond = makeGraph(
       pairs(['ROOT', 'A'], ['ROOT', 'B'], ['A', 'C'], ['B', 'C']),
     )
@@ -178,7 +168,6 @@ describe('traceUpstreamPath', () => {
     const staleB = traceUpstreamPath(graph, 'missing')
     expect(staleA.hasSelection).toBe(false)
     expect(staleA.nodeIds.size).toBe(0)
-    // Memoized consumers can rely on a stable identity for the same graph.
     expect(staleB).toBe(staleA)
   })
 })

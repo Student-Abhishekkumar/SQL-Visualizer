@@ -32,43 +32,17 @@ import {
   type NodeAccentKey,
 } from './nodeAccent'
 
-/**
- * Interactive animated data-flow canvas: HTML nodes on a pan/zoom
- * surface, SVG wires with Blender-style sockets, arrowheads and animated
- * data packets for the currently active connections. Packets are visual
- * indicators of data movement along a real dependency — they never
- * pretend to be a specific database row.
- */
-
 const MIN_ZOOM = 0.22
 const MAX_ZOOM = 2.2
 const ZOOM_STEP = 1.2
-/**
- * Floor for the first camera on a narrow (phone) viewport. A whole wide
- * pipeline fitted into 320-430 px shrinks node labels below legibility, so
- * the initial mobile view opens at a readable scale and the user pans.
- */
 const MOBILE_INITIAL_MIN_ZOOM = 0.62
-/** Viewport width below which the mobile camera floor applies. */
 const MOBILE_VIEWPORT_MAX = 640
-/**
- * A resize into this width also re-applies the readable floor. Kept below
- * MOBILE_VIEWPORT_MAX so a small desktop window still refits to show the
- * whole graph, while a real phone gets a legible view.
- */
 const MOBILE_RESIZE_FLOOR_MAX = 480
 const PACKETS_PER_EDGE = 3
-/**
- * Pointer travel (px) that still counts as a click rather than a drag.
- * Pointer capture retargets the compatibility `click` event to the canvas,
- * so node selection must be decided on pointer release instead.
- */
 const CLICK_MOVE_THRESHOLD = 5
-/** Stable empty collections so memoized values keep their identity. */
 const EMPTY_POSITIONS: ReadonlyMap<string, { x: number; y: number }> = new Map()
 const EMPTY_IDS: ReadonlySet<string> = new Set()
 
-/** Release a pointer capture without throwing when the browser already did. */
 function releasePointerCapture(element: HTMLElement, pointerId: number): void {
   try {
     if (element.releasePointerCapture === undefined) return
@@ -79,7 +53,6 @@ function releasePointerCapture(element: HTMLElement, pointerId: number): void {
       element.releasePointerCapture(pointerId)
     }
   } catch {
-    // The browser releases capture automatically after pointerup/cancel.
   }
 }
 
@@ -89,12 +62,6 @@ interface NodePlacement {
   height: number
 }
 
-/**
- * Live node placements from the current user positions. Expanding a
- * preview grows a node, so its bottom socket moves and the nodes below it
- * in the same column are pushed down. Shared by rendering and the drop
- * layout so both always agree, even before React paints the latest move.
- */
 function computePlacements(
   graph: FlowGraph,
   positions: ReadonlyMap<string, { x: number; y: number }>,
@@ -112,8 +79,6 @@ function computePlacements(
     let shift = 0
     for (const grown of expanded) {
       if (grown.id === node.id) continue
-      // Only nodes in the same live column and fully below the grown node
-      // move; other columns keep their slot.
       if (
         Math.abs(currentX(node) - currentX(grown)) < 1 &&
         currentY(node) >= currentY(grown) + grown.height
@@ -130,11 +95,6 @@ function computePlacements(
   return map
 }
 
-/**
- * Wire colour identity. Main/final wires use their owning stage accent;
- * joins, branches and group members have dedicated colours so a fan-out
- * is readable at a glance.
- */
 const EDGE_ACCENT: Record<FlowEdgeKind, NodeAccentKey | null> = {
   main: null,
   'join-input': 'join',
@@ -173,15 +133,9 @@ interface FlowCanvasProps {
   edgeStatuses: Record<string, FlowElementStatus>
   packetEdgeIds: string[]
   selectedNodeId: string | null
-  /** While true, the camera keeps the running stage in view. */
   following?: boolean
-  /**
-   * Block-scoped stage key the user just sought to (`q2:WHERE`), whose
-   * operation node is scrolled into view. Null means no focus.
-   */
   focusStageKey?: string | null
   onSelectNode: (node: FlowGraphNode) => void
-  /** Clear the current selection (tap on empty canvas, Escape). */
   onDeselectNode?: () => void
 }
 
@@ -201,26 +155,15 @@ export function FlowCanvas({
   const worldRef = useRef<HTMLDivElement>(null)
   const packetLayerRef = useRef<HTMLDivElement>(null)
   const zoomLabelRef = useRef<HTMLSpanElement>(null)
-  /**
-   * Live camera. Pointer gestures write this ref and paint the transform
-   * straight to the DOM, so a finger move never waits for a React render.
-   * The committed `pan`/`zoom` state follows when the gesture ends.
-   */
   const cameraRef = useRef({ x: 0, y: 0, zoom: 1 })
   const [zoom, setZoom] = useState(1)
   const [panning, setPanning] = useState(false)
   const [expandedNodeIds, setExpandedNodeIds] = useState<ReadonlySet<string>>(new Set())
-  // Pointer-hovered node, used to emphasize its real data connections
-  // without requiring the user to select/inspect it first. Keyed to the
-  // graph instance so a new trace drops any stale hover instead of
-  // painting a hover path for a pointer that has not moved.
   const [hoverState, setHoverState] = useState<{
     graph: FlowGraph | null
     id: string | null
   }>({ graph: null, id: null })
   const hoveredNodeId = hoverState.graph === graph ? hoverState.id : null
-  // Absolute node positions chosen by dragging/settling, keyed to the
-  // graph instance so a new trace returns to the deterministic layout.
   const [placementState, setPlacementState] = useState<{
     graph: FlowGraph | null
     positions: ReadonlyMap<string, { x: number; y: number }>
@@ -228,8 +171,6 @@ export function FlowCanvas({
   const placementRef = useRef(placementState)
   const nodePositions =
     placementState.graph === graph ? placementState.positions : EMPTY_POSITIONS
-  // Nodes the user has deliberately placed. Collision resolution prefers
-  // to move nodes that have not been hand-positioned.
   const [manualState, setManualState] = useState<{
     graph: FlowGraph | null
     ids: ReadonlySet<string>
@@ -251,36 +192,17 @@ export function FlowCanvas({
     panX: number
     panY: number
   } | null>(null)
-  /**
-   * Active touch pointers, keyed by pointer id. Two or more pointers mean
-   * a gesture (pinch zoom + two-finger pan) owns the camera until every
-   * finger lifts. Kept in a ref so gesture maths never re-renders.
-   */
   const pointersRef = useRef(new Map<number, { x: number; y: number }>())
   const gestureRef = useRef<{
     startDistance: number
     startZoom: number
-    /** Graph-space point under the gesture's initial midpoint. */
     anchorX: number
     anchorY: number
   } | null>(null)
-  /** A gesture consumed the pointers; remaining fingers must not pan. */
   const gestureEndedRef = useRef(false)
-  /** Pointer travel tracked for tap-to-deselect on empty canvas. */
   const panMovedRef = useRef(false)
-  // A drag ends with a compatibility `click`; swallow exactly that click
-  // so dragging a node never selects or toggles it. The flag is reset on
-  // the next pointerdown, so the following intentional click works.
   const suppressClickRef = useRef(false)
-  /**
-   * Which camera the canvas is following. `initial`, `fit` and `top` are
-   * automatic and may be re-applied when the viewport resizes; `manual`
-   * means the user (or playback following) moved the view, so a resize
-   * must not take it over.
-   */
   const cameraIntentRef = useRef<'initial' | 'fit' | 'top' | 'manual'>('initial')
-  // Stable wrapper so memoized nodes do not re-render when the workspace
-  // recreates its selection handler.
   const selectRef = useRef(onSelectNode)
   useEffect(() => {
     selectRef.current = onSelectNode
@@ -292,9 +214,6 @@ export function FlowCanvas({
   }, [onDeselectNode])
   const deselectNode = useCallback(() => deselectRef.current?.(), [])
   const hoverNode = useCallback((nodeId: string | null) => {
-    // A node drag keeps its own hovered path stable. Pointer-enter events
-    // for nodes passed under the cursor must not swap the inspected route
-    // mid-drag.
     if (nodeDragRef.current !== null) return
     setHoverState({ graph, id: nodeId })
   }, [graph])
@@ -324,10 +243,6 @@ export function FlowCanvas({
     [],
   )
 
-  /**
-   * Paint the live camera. One DOM write per pointer move replaces a full
-   * React render, so panning and pinching never wait on reconciliation.
-   */
   const paintCamera = useCallback(() => {
     const camera = cameraRef.current
     const world = worldRef.current
@@ -344,24 +259,15 @@ export function FlowCanvas({
     if (label !== null) label.textContent = `${Math.round(camera.zoom * 100)}%`
   }, [])
 
-  /**
-   * Publish the live camera to React state once a gesture settles. Only
-   * the zoom is state: panning already painted the transform, and a
-   * render per gesture would undo the point of the fast path.
-   */
   const commitCamera = useCallback(() => {
     const camera = cameraRef.current
     setZoom((current) => (current === camera.zoom ? current : camera.zoom))
   }, [])
 
-  // A render can happen mid-gesture (a selection, a status change). The
-  // camera lives outside React state, so re-apply it after every commit;
-  // this also paints the initial camera on mount.
   useLayoutEffect(() => {
     paintCamera()
   })
 
-  /** Move the camera without rescaling (playback following, focus). */
   const moveCameraTo = useCallback(
     (x: number, y: number) => {
       const camera = cameraRef.current
@@ -372,21 +278,11 @@ export function FlowCanvas({
     [paintCamera],
   )
 
-  /**
-   * Live placement. Expanding a preview grows a node, so its bottom
-   * socket moves; nodes below it in the same column are pushed down to
-   * make room instead of overlapping. Wires are re-routed from the same
-   * deterministic socket geometry using these live positions, never
-   * re-measured from the DOM.
-   */
   const placements = useMemo(
     () => computePlacements(graph, nodePositions, expandedNodeIds),
     [graph, nodePositions, expandedNodeIds],
   )
 
-  // The SVG surface follows the real node extents, so a node can always
-  // be dragged or settled outside the builder's original bounds without
-  // being clipped. The builder bounds stay as a minimum.
   const nodeBoxes = useMemo(
     () =>
       graph.nodes.map((node) => {
@@ -406,14 +302,6 @@ export function FlowCanvas({
     [graph.bounds, nodeBoxes],
   )
 
-  /**
-   * Position the camera.
-   *
-   * `fit`      — fit and centre every node (including side-column cards).
-   * `top`      — fit the full node width and anchor the graph at the top.
-   * `initial`  — show the whole graph when it fits at a readable zoom,
-   *              otherwise fall back to the top-anchored width fit.
-   */
   const applyCamera = useCallback(
     (
       mode: 'initial' | 'fit' | 'top',
@@ -431,9 +319,6 @@ export function FlowCanvas({
         maxZoom: MAX_ZOOM,
         clearance: FLOW_FIT_CLEARANCE,
       }
-      // The phone-sized readable floor applies to the first view of a graph
-      // only. A later resize still honours the fit contract (everything
-      // visible), so resizing never produces an unreadable half-panned view.
       const readableFloor =
         options.readableFloor === true && clientWidth < MOBILE_VIEWPORT_MAX
       const camera =
@@ -455,16 +340,11 @@ export function FlowCanvas({
 
   const fitToScreen = useCallback(() => applyCamera('fit'), [applyCamera])
 
-  // Keep the latest camera function reachable from the resize observer
-  // without re-subscribing on every graph or expansion change.
   const applyCameraRef = useRef(applyCamera)
   useEffect(() => {
     applyCameraRef.current = applyCamera
   }, [applyCamera])
 
-  // Fit the graph the first time it is measurable. Keyed to the graph
-  // instance, not the live bounds, so dragging, settling, expanding a
-  // preview or playback never yanks the camera.
   const fittedGraphRef = useRef<FlowGraph | null>(null)
   useEffect(() => {
     if (fittedGraphRef.current === graph) return
@@ -474,16 +354,12 @@ export function FlowCanvas({
     applyCamera('initial', { readableFloor: true })
   })
 
-  // A viewport resize keeps automatic cameras accurate without stealing
-  // navigation the user (or playback following) performed.
   useEffect(() => {
     const container = containerRef.current
     if (container === null || typeof ResizeObserver === 'undefined') return
     const observer = new ResizeObserver(() => {
       const intent = cameraIntentRef.current
       if (intent === 'manual') return
-      // Resizing into phone width keeps the view legible; a small desktop
-      // window still refits to show the whole graph.
       const width = container.clientWidth
       const readableFloor = intent === 'initial' && width < MOBILE_RESIZE_FLOOR_MAX
       applyCameraRef.current(intent, { readableFloor })
@@ -492,9 +368,6 @@ export function FlowCanvas({
     return () => observer.disconnect()
   }, [])
 
-  // Keep the running stage in view during playback. The camera only moves
-  // when the active node is outside the visible band, so manual panning
-  // inside the band is preserved.
   const activeNodeKey = useMemo(
     () =>
       graph.nodes
@@ -518,8 +391,6 @@ export function FlowCanvas({
     const top = current.y + placement.y * zoom
     const bottom = current.y + (placement.y + placement.height) * zoom
     if (top >= margin && bottom <= height - margin) return
-    // Following the tour counts as intentional camera movement: a resize
-    // must not snap the viewport away from the running stage.
     cameraIntentRef.current = 'manual'
     moveCameraTo(
       current.x,
@@ -529,8 +400,6 @@ export function FlowCanvas({
     )
   }, [activeNodeKey, draggingNodeId, following, graph.nodes, moveCameraTo, placements, zoom])
 
-  // When the final result appears, make sure it is on screen once — the
-  // tour ends on the produced rows, not on the last operation.
   const finalCompleted = nodeStatuses['final'] === 'completed'
   const finalFocusedRef = useRef<string | null>(null)
   useEffect(() => {
@@ -538,7 +407,6 @@ export function FlowCanvas({
       finalFocusedRef.current = null
       return
     }
-    // Never move the camera out from under an active node drag.
     if (draggingNodeId !== null) return
     const key = `${graph.bounds.width}x${graph.bounds.height}`
     if (finalFocusedRef.current === key) return
@@ -568,9 +436,6 @@ export function FlowCanvas({
     zoom,
   ])
 
-  // Seeking to a stage (clause strip, pipeline, node click) should bring the
-  // node that produced it into view. Only the first matching operation node
-  // moves the camera, so branch/group nodes stay where they are.
   const focusRef = useRef<{ stage: string; zoom: number } | null>(null)
   useEffect(() => {
     if (focusStageKey === null) {
@@ -610,8 +475,6 @@ export function FlowCanvas({
       const next = clampZoom(previous * factor)
       let point = anchor
       if (point === undefined && container !== null) {
-        // Toolbar zoom keeps the visible graph centred instead of
-        // dragging it toward the scroll origin.
         const rect = container.getBoundingClientRect()
         point = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
       }
@@ -634,19 +497,11 @@ export function FlowCanvas({
     [clampZoom, paintCamera],
   )
 
-  // Wheel/trackpad zoom is registered natively so `preventDefault` is
-  // allowed (React's delegated wheel listener is passive, which would let
-  // the page scroll while zooming with a trackpad). Plain vertical wheel
-  // zooms; pinch (ctrl/meta) also zooms; shift or a dominant horizontal
-  // delta pans, which makes two-finger trackpad panning work.
   useEffect(() => {
     const container = containerRef.current
     if (container === null) return
     const handleWheel = (event: WheelEvent): void => {
       if (event.deltaX === 0 && event.deltaY === 0) return
-      // A wheel during a node drag or a pointer pan must not move the
-      // camera: both interactions keep a start-space mapping, so zooming
-      // mid-gesture would make the node or canvas jump under the pointer.
       if (nodeDragRef.current !== null || panRef.current !== null) {
         event.preventDefault()
         return
@@ -667,8 +522,6 @@ export function FlowCanvas({
         moveCameraTo(cameraRef.current.x - dx, cameraRef.current.y - dy)
         return
       }
-      // `deltaMode` 1 is line-based (Firefox mouse wheels); treat every
-      // tick as one step, matching the button zoom.
       zoomAt(event.deltaY < 0 ? ZOOM_STEP : 1 / ZOOM_STEP, {
         x: event.clientX,
         y: event.clientY,
@@ -678,7 +531,6 @@ export function FlowCanvas({
     return () => container.removeEventListener('wheel', handleWheel)
   }, [moveCameraTo, zoomAt])
 
-  /** Distance and midpoint of the first two active pointers. */
   const readGesture = useCallback((): {
     distance: number
     midX: number
@@ -693,11 +545,6 @@ export function FlowCanvas({
     }
   }, [])
 
-  /**
-   * Begin a two-finger gesture. The graph point under the initial midpoint
-   * becomes the anchor, so pinch zoom and two-finger pan both keep the
-   * content under the fingers instead of drifting.
-   */
   const beginGesture = useCallback(() => {
     const gesture = readGesture()
     const container = containerRef.current
@@ -710,7 +557,6 @@ export function FlowCanvas({
       anchorX: (gesture.midX - rect.left - camera.x) / camera.zoom,
       anchorY: (gesture.midY - rect.top - camera.y) / camera.zoom,
     }
-    // A gesture takes over from any in-flight node drag or pan.
     nodeDragRef.current = null
     panRef.current = null
     panMovedRef.current = true
@@ -722,9 +568,7 @@ export function FlowCanvas({
   const handlePointerDown = useCallback(
     (event: React.PointerEvent<HTMLDivElement>) => {
       if (event.button !== 0) return
-      // A stale suppression flag must never eat the next deliberate click.
       suppressClickRef.current = false
-      // Preview controls are real buttons and must keep their click.
       if (event.target instanceof Element && event.target.closest('button') !== null) {
         return
       }
@@ -737,7 +581,6 @@ export function FlowCanvas({
         }
         gestureEndedRef.current = false
       }
-      // A drag that starts on a node moves that node; empty canvas pans.
       const nodeElement =
         event.target instanceof Element ? event.target.closest('.flow-node') : null
       if (nodeElement instanceof HTMLElement) {
@@ -747,8 +590,6 @@ export function FlowCanvas({
             ? undefined
             : graph.nodes.find((candidate) => candidate.id === nodeId)
         if (node !== undefined) {
-          // Stop native text selection / HTML drag before it can start.
-          // This is scoped to node drags: canvas panning is handled below.
           event.preventDefault()
           const placement = placementRef.current
           const stored =
@@ -789,8 +630,6 @@ export function FlowCanvas({
       if (pointersRef.current.has(event.pointerId)) {
         pointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY })
       }
-      // Two-finger gesture: pinch zoom around the moving midpoint while
-      // translating by the midpoint delta (two-finger pan).
       if (gestureRef.current !== null) {
         const gesture = gestureRef.current
         const current = readGesture()
@@ -806,12 +645,9 @@ export function FlowCanvas({
           y: current.midY - rect.top - gesture.anchorY * nextZoom,
           zoom: nextZoom,
         }
-        // Paint only: a two-finger gesture must not re-render 60 times a
-        // second. React state catches up when the fingers lift.
         paintCamera()
         return
       }
-      // Fingers left over after a gesture must not pan or drag.
       if (gestureEndedRef.current && event.pointerType === 'touch') return
       const drag = nodeDragRef.current
       if (drag !== null) {
@@ -819,15 +655,9 @@ export function FlowCanvas({
         const dx = event.clientX - drag.startX
         const dy = event.clientY - drag.startY
         if (!drag.moved) {
-          // A tiny movement is still a click on the node.
           if (Math.abs(dx) + Math.abs(dy) < CLICK_MOVE_THRESHOLD) return
           drag.moved = true
         }
-        // The node follows the pointer exactly. Positions are absolute
-        // in graph space while the surface is scaled by `zoom`, so the
-        // screen-space delta is converted back into graph space. The
-        // layout can grow and the camera never has to move to keep the
-        // node under the cursor.
         const scale = cameraRef.current.zoom
         moveNode(
           drag.nodeId,
@@ -849,27 +679,17 @@ export function FlowCanvas({
         y: state.panY + dy,
         zoom: cameraRef.current.zoom,
       }
-      // Paint only: panning is a camera change, not a state change.
       paintCamera()
     },
     [clampZoom, moveNode, paintCamera, readGesture],
   )
 
-  /**
-   * On release, resolve only the collisions the drop created. The dragged
-   * node is pinned, so its chosen position survives; affected neighbours
-   * move just enough to restore the minimum spacing.
-   */
   const settleNodeDrag = useCallback(
     (draggedId: string) => {
       const current = placementRef.current
       const positions =
         current.graph === graph ? current.positions : EMPTY_POSITIONS
       const manual = manualState.graph === graph ? manualState.ids : EMPTY_IDS
-      // Expanded previews change a node's real height, so collision
-      // resolution uses the same live placement the canvas renders.
-      // Recomputed from the position ref (not the last render) so the
-      // final pointer move is always included.
       const livePlacements = computePlacements(graph, positions, expandedNodeIds)
       const offsets = new Map<string, { x: number; y: number }>()
       const boxes = graph.nodes.map((node) => {
@@ -915,8 +735,6 @@ export function FlowCanvas({
       const cancelled = event.type === 'pointercancel'
       pointersRef.current.delete(event.pointerId)
 
-      // A pinch/pan gesture owns the camera until every finger lifts. The
-      // compatibility click that follows a touch must not select a node.
       if (gestureRef.current !== null) {
         gestureRef.current = null
         gestureEndedRef.current = pointersRef.current.size > 0
@@ -930,7 +748,6 @@ export function FlowCanvas({
         releasePointerCapture(event.currentTarget, event.pointerId)
         return
       }
-      // Fingers left over from a finished gesture are inert.
       if (gestureEndedRef.current && event.pointerType === 'touch') {
         if (pointersRef.current.size === 0) gestureEndedRef.current = false
         releasePointerCapture(event.currentTarget, event.pointerId)
@@ -938,24 +755,15 @@ export function FlowCanvas({
       }
 
       const drag = nodeDragRef.current
-      // A cancelled pointer never produces a click, so it must not select.
       if (drag !== null) {
         if (drag.moved) {
           settleNodeDrag(drag.nodeId)
         } else if (!cancelled) {
-          // A press that never moved past the threshold is a genuine click.
-          // Select here rather than relying on the compatibility `click`
-          // event: pointer capture retargets it to the canvas, so the node's
-          // own onClick never fires in a real browser.
           const node = graph.nodes.find((candidate) => candidate.id === drag.nodeId)
           if (node !== undefined) selectNode(node)
         }
-        // Swallow the compatibility click that follows this interaction so it
-        // cannot toggle the selection a second time. The next press clears it.
         if (!cancelled) suppressClickRef.current = true
       } else {
-        // A tap (not a drag) on empty canvas clears the inspection, matching
-        // the click-a-node-again behaviour on desktop.
         const panned = panRef.current
         if (panned !== null && panned.pointerId === event.pointerId) {
           if (!cancelled && !panMovedRef.current) deselectNode()
@@ -1018,11 +826,6 @@ export function FlowCanvas({
     [graph.nodes, nodeStatuses],
   )
 
-  // Click selection pins an upstream trace. Hover peeks at another node's
-  // upstream route and always wins while the pointer is inside a node;
-  // leaving restores the pinned trace, or the full pipeline when nothing
-  // is selected. Both traversals are memoized on graph + id so dragging,
-  // panning and animation frames never re-walk the graph.
   const selectionPath = useMemo(
     () => traceUpstreamPath(graph, selectedNodeId),
     [graph, selectedNodeId],
@@ -1031,8 +834,6 @@ export function FlowCanvas({
     () => traceUpstreamPath(graph, hoveredNodeId),
     [graph, hoveredNodeId],
   )
-  // A selection or hover can outlive a rewind that hides its node. Keep
-  // the state, but only trace while the node is actually visible.
   const selectionActive =
     selectedNodeId !== null &&
     selectionPath.hasSelection &&
@@ -1055,9 +856,6 @@ export function FlowCanvas({
 
   const packetEdgeIdSet = useMemo(() => new Set(packetEdgeIds), [packetEdgeIds])
 
-  // Default mode keeps every connection that has already carried data
-  // alive. Pending edges stay visible but do not animate ahead of the
-  // simulator, so the pulse always follows playback events.
   const pipelineEdgeIds = useMemo(() => {
     const ids = new Set<string>()
     for (const edge of visibleEdges) {
@@ -1067,7 +865,6 @@ export function FlowCanvas({
     return ids
   }, [visibleEdges, edgeStatuses])
 
-  /** Draw traced edges last so they sit above dimmed ones. */
   const orderedEdges = useMemo(() => {
     if (traceEdgeIds === null) return visibleEdges
     return [...visibleEdges].sort((a, b) => {
@@ -1077,12 +874,6 @@ export function FlowCanvas({
     })
   }, [visibleEdges, traceEdgeIds])
 
-  // One packet stream per edge.
-  // - Hover: strictly the upstream route; downstream wires stay visible
-  //   but carry no particles.
-  // - Selection: the pinned route plus live playback streams (dimmed) so
-  //   the existing selection behaviour is preserved.
-  // - Default: every completed/active connection animates.
   const packetGroups = useMemo(() => {
     const groups: Array<{ edge: FlowGraphEdge; mode: 'hover' | 'selection' | 'playback' }> =
       []
@@ -1112,9 +903,6 @@ export function FlowCanvas({
     return groups
   }, [orderedEdges, packetEdgeIdSet, pipelineEdgeIds, traceEdgeIds, traceMode])
 
-  // Small per-edge phase offsets keep a traced stream from moving in
-  // lockstep; the ordering is nearest-to-target first, so the result
-  // reads as a continuous pulse rather than a single flashing line.
   const tracePacketPhase = useMemo(() => {
     const phases = new Map<string, number>()
     if (tracePath === null) return phases
@@ -1124,12 +912,6 @@ export function FlowCanvas({
     return phases
   }, [tracePath])
 
-  // Packets ride the wires as tiny composited dots. Animating
-  // `offset-distance` in CSS moves them but repaints the whole canvas layer
-  // on every frame; `transform` keyframes between sampled points run on the
-  // compositor instead, which keeps panning smooth with packets on screen.
-  // The CSS animation stays as the fallback for engines without Web
-  // Animations, and is switched off per dot once real animations start.
   useLayoutEffect(() => {
     const layer = packetLayerRef.current
     if (!layer || reducedMotion) return
@@ -1167,17 +949,11 @@ export function FlowCanvas({
     const onTrace = traceEdgeIds?.has(edge.id) ?? false
     const dimmed = traceEdgeIds !== null && !onTrace
     const accent = edgeAccent(edge)
-    // Pending wires must still read as connections. `--border-strong` is a
-    // hairline divider token and disappears against the canvas background;
-    // every wire uses the dedicated, high-contrast `--flow-wire` token
-    // instead, with completed/active stages layered on their accent.
     const color = active || completed ? accentColor(accent) : 'var(--flow-wire)'
     const baseWidth = active ? 2.6 : completed ? 2 : 1.7
     return {
       accent,
       stroke: onTrace ? 'var(--accent)' : color,
-      // The traced route is a little heavier than the same edge's normal
-      // state, so the path reads as one continuous electrical trace.
       strokeWidth: onTrace ? baseWidth + 0.3 : baseWidth,
       opacity: dimmed
         ? 0.24
@@ -1295,8 +1071,6 @@ export function FlowCanvas({
         data-selected-node={selectedNodeId ?? undefined}
         data-hovered-node={hoverActive && hoveredNodeId !== null ? hoveredNodeId : undefined}
         data-trace-mode={traceMode ?? undefined}
-        // The dot grid size and offset are painted by `paintCamera` together
-        // with the world transform, so both always describe one camera.
       >
         <div
           ref={worldRef}
@@ -1462,8 +1236,6 @@ export function FlowCanvas({
                 const duration = mode === 'hover' ? 1.15 : tracePacket ? 1.25 : 1.6
                 const phase = tracePacket ? (tracePacketPhase.get(edge.id) ?? 0) : 0
                 const path = `path("${curvePath(geometry.curve)}")`
-                // Sampled once per edge: the animation effect below turns
-                // these points into transform keyframes (see sampleCurve).
                 const points = sampleCurve(geometry.curve)
                   .map((point) => `${Math.round(point.x * 10) / 10},${Math.round(point.y * 10) / 10}`)
                   .join(';')
@@ -1472,8 +1244,6 @@ export function FlowCanvas({
                     key={edge.id}
                     data-edge-id={edge.id}
                     data-mode={mode}
-                    // Keep playback visible during a pinned selection
-                    // without competing with the brighter trace packets.
                     style={{
                       opacity: traceMode === 'selection' && !tracePacket ? 0.65 : 1,
                     }}

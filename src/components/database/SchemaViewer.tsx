@@ -11,18 +11,12 @@ interface SchemaViewerProps {
   onClose: () => void
 }
 
-/**
- * Table details: full column list with constraints plus a live sample
- * of the first rows, queried directly from SQLite.
- */
 export function SchemaViewer({ tableName, schema, db, onClose }: SchemaViewerProps) {
   if (!tableName) return null
 
   const table =
     schema?.tables.find((candidate) => candidate.name === tableName) ?? null
 
-  // Live sample queried at render time — the modal opens rarely, so no
-  // memoization is needed, and it always reflects the current database.
   let sample: { columns: string[]; values: unknown[][] } | null = null
   if (db && table) {
     try {

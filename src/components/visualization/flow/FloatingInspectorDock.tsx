@@ -3,16 +3,6 @@ import { Tooltip } from '../../common/Tooltip'
 import type { FlowGraphNode } from '../../../types/flowGraph'
 import { accentColor, nodeAccentKey } from './nodeAccent'
 
-/**
- * Minimized-inspector dock.
- *
- * A minimized inspector is not allowed to silently disappear: this
- * compact item keeps the selected node's identity visible and restores
- * the same workspace-owned window (position, size, mode and active tab).
- * The dock is pointer-transparent except for its own controls, so it can
- * never swallow a canvas pan or node drag.
- */
-
 interface FloatingInspectorDockProps {
   node: FlowGraphNode
   onRestore: () => void

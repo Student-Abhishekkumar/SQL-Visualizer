@@ -1,16 +1,3 @@
-/**
- * Floating Node Inspector — data resolution.
- *
- * Turns a flow-graph node plus the immutable visualization trace into a
- * structured, ready-to-render inspection model. It never executes SQL
- * and never fabricates data: every table, count and clause comes from
- * the trace's real snapshots, source-table metadata and query text.
- *
- * Kept pure and separate from the canvas so both the popup and the
- * workspace can rely on one definition of "what data does this node
- * have", and so it can be unit tested without rendering.
- */
-
 import type { FlowGraphNode } from '../../types/flowGraph'
 import type {
   StageSnapshot,
@@ -21,16 +8,12 @@ import type {
 import { mapQueryClauses, spanOfStage } from './clauseMapper'
 import { blockSnapshots, blockLabelOf, rootBlockIdOf } from './queryBlocks'
 
-/** One real table of rows shown in the Input/Output tabs. */
 export interface InspectionTable {
-  /** Stable key for React and tests. */
   key: string
-  /** Optional heading, e.g. the source-table name. */
   label?: string
   columns: string[]
   rows: VisualizedRow[]
   roles?: StageSnapshot['roles']
-  /** Honest caption, e.g. a row cap or an empty-state reason. */
   note?: string
 }
 
@@ -43,13 +26,10 @@ export interface InspectionJoin {
 export interface NodeInspection {
   header: {
     title: string
-    /** The SQL operation, e.g. "WHERE" or "FROM". */
     operation: string
     stage: VisualizedStage | null
     badge: string
-    /** Query block that owns this node (null = unknown/root). */
     blockId?: string | null
-    /** Human label, e.g. "Outer query" or "Scalar subquery · …". */
     blockLabel?: string
   }
   overview: {
@@ -70,7 +50,6 @@ export interface NodeInspection {
   }
 }
 
-/** The snapshot that fed the given stage (its upstream input snapshot). */
 export function inputSnapshotOf(
   trace: VisualizationTrace,
   stage: VisualizedStage | null,
@@ -83,7 +62,6 @@ export function inputSnapshotOf(
   return snapshots[index - 1] ?? null
 }
 
-/** The real clause text of a stage, or null when it was not located. */
 function clauseTextFor(
   trace: VisualizationTrace,
   stage: VisualizedStage,
@@ -149,11 +127,6 @@ function snapshotDetails(
   }
 }
 
-/**
- * Resolve the full inspection model for a node. Total: returns a useful
- * model for every node kind, with empty/absent sections instead of
- * throwing when data is unavailable.
- */
 export function inspectNode(node: FlowGraphNode, trace: VisualizationTrace): NodeInspection {
   const inspection = inspectNodeCore(node, trace)
   const root = rootBlockIdOf(trace)
@@ -261,8 +234,6 @@ function inspectNodeCore(node: FlowGraphNode, trace: VisualizationTrace): NodeIn
           )
         }
       }
-      // Nested results really are inputs to the consuming operation, so
-      // they appear alongside the main dataset instead of being hidden.
       for (const table of trace.sourceTables) {
         if (table.role !== 'subquery' && table.role !== 'cte') continue
         if (table.consumerStage !== node.stage) continue
@@ -277,8 +248,6 @@ function inspectNodeCore(node: FlowGraphNode, trace: VisualizationTrace): NodeIn
               : 'CTE result read by this stage.',
         })
       }
-      // A compound operation consumes its actual accumulated left input
-      // and the next right branch, never a reconstructed final result.
       const compoundOperation = node.stage === 'COMPOUND'
         ? trace.compound?.operations?.find((operation) => operation.id === node.compoundOperationId)
         : undefined
@@ -308,8 +277,6 @@ function inspectNodeCore(node: FlowGraphNode, trace: VisualizationTrace): NodeIn
           },
         )
       } else if (node.stage === 'COMPOUND') {
-        // Older traces without operation metadata retain the original
-        // branch-input fallback.
         const rootId = rootBlockIdOf(trace)
         for (const block of trace.nestedQueries ?? []) {
           if (block.kind !== 'compound' || (block.parentId ?? rootId) !== rootId) continue
@@ -475,7 +442,6 @@ function inspectNodeCore(node: FlowGraphNode, trace: VisualizationTrace): NodeIn
     }
 
     default: {
-      // final
       const lastSnapshot = trace.stageSnapshots[trace.stageSnapshots.length - 1] ?? null
       const lastStage = trace.stages[trace.stages.length - 1] ?? null
       return {

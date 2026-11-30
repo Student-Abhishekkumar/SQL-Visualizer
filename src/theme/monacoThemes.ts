@@ -1,11 +1,5 @@
 import type { ThemeId } from './themes'
 
-/**
- * Monaco editor palettes for every application theme. Kept as plain data so
- * the editor setup can register them without pulling Monaco types into the
- * theme registry. Colours intentionally mirror the CSS custom properties so
- * the editor and the surrounding UI stay in sync.
- */
 export interface MonacoThemeDefinition {
   base: 'vs' | 'vs-dark'
   inherit: boolean
@@ -191,9 +185,6 @@ export const MONACO_THEMES: Record<ThemeId, MonacoThemeDefinition> = {
     foreground: '#eef4ff',
     lineNumber: '#7f93b3',
     activeLine: '#a5f3fc',
-    // Monaco's standalone theme service expects hex colours; rgba() values
-    // are rejected and fall back to opaque red for the active-line overlay.
-    // 8-digit hex keeps the intended translucent glass effect.
     selection: '#67e8f933',
     lineHighlight: '#ffffff0d',
     cursor: '#67e8f9',

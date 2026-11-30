@@ -1,10 +1,3 @@
-/**
- * Stage 9 Canvas UX verification: viewport-aware layout, fit-to-screen,
- * resize handling and navigation stability. Uses the same dependency-free
- * CDP driver as the main QA suite.
- *
- *   QA_MANAGED_SERVER=1 npm run qa:canvas
- */
 import { spawn } from 'node:child_process'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -72,7 +65,6 @@ if (process.env.QA_MANAGED_SERVER === '1') {
     try {
       if ((await fetch(URL)).ok) break
     } catch {
-      /* starting */
     }
     await sleep(200)
   }
@@ -104,8 +96,6 @@ try {
     await sleep(150)
     await page.clickByText('Visualize')
     await page.waitFor(`window.__sqlviz.getTrace().sessionId > ${before}`, { label: `session ${sql.slice(0, 30)}` })
-    // Node ids are structural, so two shape-identical queries share them.
-    // Wait for the loaded trace to be the requested statement instead.
     await page.waitFor(
       `(() => {
         const state = window.__sqlviz.getTrace()
@@ -118,9 +108,6 @@ try {
       })()`,
       { label: 'new graph' },
     )
-    // The workspace chunk and the visualization store now load on demand,
-    // so the canvas can legitimately still be a skeleton after the trace
-    // exists. Wait for the real surface before measuring.
     await page.waitFor(
       `Boolean(document.querySelector('[role="application"]')) && document.querySelectorAll('[data-node-id]').length > 0`,
       { label: 'canvas surface', timeout: 60_000 },
@@ -227,7 +214,6 @@ try {
     await page.screenshot(`stage9-${testCase.name}.png`)
   }
 
-  // --- Navigation stability -------------------------------------------------
   await visualize(CASES[1].sql)
   await page.click('[aria-label="Fit to screen"]')
   await sleep(400)
@@ -261,7 +247,6 @@ try {
   const afterPlayback = await measure()
   check('playback does not reset manual zoom', Math.abs(afterPlayback.zoom - zoomBeforePlayback) < 0.001, `${zoomBeforePlayback} → ${afterPlayback.zoom}`)
 
-  // Zoom anchoring near the canvas edges (not just the centre).
   for (const [label, edge] of [
     ['top-left', { x: 4, y: 4 }],
     ['bottom-right', { x: -6, y: -6 }],
@@ -289,7 +274,6 @@ try {
     )
   }
 
-  // Wheel navigation must not fight a node drag.
   const dragState = await measure()
   const dragNode = dragState.nodes.find((node) => node.kind === 'operation')
   const dragFrom = {
@@ -327,7 +311,6 @@ try {
     `${zoomDuringDrag} → ${zoomAfterWheelInDrag}`,
   )
 
-  // Pan at the current zoom moves only the camera, never node coordinates.
   const panZoomState = await measure()
   const panFrom = {
     x: panZoomState.canvas.left + 40,
@@ -373,8 +356,6 @@ try {
     `pan ${Math.round(afterResize.panX)} vs ${Math.round(manualBeforeResize.panX)}`,
   )
 
-  // After an emulated resize the pointer coordinates can lag the new layout,
-  // so invoke the same toolbar handler through the DOM element.
   await page.evaluate(`document.querySelector('[aria-label="Fit to screen"]').click()`)
   await sleep(400)
   const fitSmall = await measure()
@@ -401,8 +382,6 @@ try {
   consoleErrors.push(...page.consoleMessages.filter((message) => message.type === 'error').map((message) => message.text))
   check('no console errors during canvas UX checks', consoleErrors.length === 0, consoleErrors.slice(0, 3).join(' | '))
 
-  // Stage 9C: the rendered copy must explain empty results rather than
-  // leaving a bare "no rows" box.
   await visualize(CASES.find((testCase) => testCase.name === 'empty').sql)
   await page.click('[aria-label="Jump to final result"]')
   await sleep(500)

@@ -10,11 +10,6 @@ import {
 import { Button } from '../common/Button'
 import { PLAYBACK_SPEEDS, type PlaybackSpeed } from '../../store/visualizationStore'
 
-/**
- * Bottom panel: play/pause, stepping, restart, timeline scrubber,
- * current position and speed selection.
- */
-
 interface PlaybackControlsProps {
   playing: boolean
   eventIndex: number

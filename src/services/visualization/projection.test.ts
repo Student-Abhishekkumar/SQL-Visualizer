@@ -5,11 +5,6 @@ import { interpretQuery } from './astInterpreter'
 import { analyzeCapability } from './capabilityAnalyzer'
 import { simulateAndValidate } from './validation'
 
-/**
- * Stage 8B parity tests: projection expansion, output naming and clause
- * aliases must match real SQLite in both columns and rows.
- */
-
 let db: SQLiteDatabase
 
 beforeEach(async () => {

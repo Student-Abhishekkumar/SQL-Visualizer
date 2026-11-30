@@ -5,13 +5,6 @@ import { buildFlowGraph, deriveFlowState } from './graphBuilder'
 import { foldEvents } from '../../store/visualizationStore'
 import { ROOT_BLOCK_ID, blockEvents, stageKeyFor } from './queryBlocks'
 
-/**
- * Nested-block identity, determinism and block-scoped activation.
- *
- * Two scalar subqueries in one WHERE must receive distinct ids, expose a
- * correct parent, and never collide in graph node ids or playback state.
- */
-
 const employees: TableData = {
   columns: ['id', 'name', 'salary', 'age'],
   rows: [
@@ -147,7 +140,6 @@ describe('query blocks — scoped activation', () => {
     expect(view.blockId).toBe('q2')
     expect(view.completedStageKeys.length).toBeGreaterThan(0)
     expect(view.completedStageKeys.every((key) => key.startsWith('q2:'))).toBe(true)
-    // The root timeline never carries inner-stage keys.
     const rootView = foldEvents(outcome.trace.events, outcome.trace.events.length - 1, ROOT_BLOCK_ID)
     expect(rootView.completedStageKeys.some((key) => key.startsWith('q2:'))).toBe(false)
   })

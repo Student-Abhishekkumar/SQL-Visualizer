@@ -16,13 +16,7 @@ import { preloadWorkspaceChunks } from './preload'
 import { WorkspaceShell } from './WorkspaceShell'
 import { installChunkFailureListener } from './chunkFailure'
 
-// Deep links into the workspace can start these downloads while React mounts.
-// The homepage deliberately skips them: it must never pay for an engine or a
-// shell the visitor may not open, and both loaders memoise their attempt so
-// the boot path reuses it.
 if (typeof window !== 'undefined') {
-  // Record (never intercept) Vite's preload failures: the rejected import
-  // already reaches the workspace boundary, which owns the recovery UI.
   installChunkFailureListener()
   if (window.location.hash.startsWith('#/app')) {
     void loadSqlJs(browserSqlJsConfig).catch(() => undefined)
@@ -32,23 +26,6 @@ if (typeof window !== 'undefined') {
 
 const EXIT_MS = 250
 
-/**
- * Application root.
- *
- * Two presentations share one bundle:
- *  - `#/`   the public cinematic homepage (see HomePage)
- *  - `#/app` the real workspace, which keeps its branded startup loader,
- *            error state and everything the app already did.
- *
- * SQLite initialisation is intentionally deferred to the workspace route so
- * the homepage never waits on (or is coupled to) the database engine. The
- * homepage can warm the engine on intent so entering feels instant.
- *
- * When the engine becomes ready the workspace mounts immediately and the
- * living canvas plays a short (300ms) push-out above it with pointer events
- * disabled, so the cinematic canvas becomes the product without ever
- * delaying access.
- */
 export function App() {
   const [route, navigate] = useHashRoute()
   const status = useDatabaseStore((state) => state.status)
@@ -59,9 +36,6 @@ export function App() {
   const [seenStatus, setSeenStatus] = useState(status)
   const [exiting, setExiting] = useState(false)
 
-  // Detect the transition into "ready" during render so the exit overlay is
-  // present on the same commit that mounts the workspace (the loader keeps
-  // the same tree position, so its animation never restarts).
   if (status !== seenStatus) {
     setSeenStatus(status)
     setExiting(status === 'ready' && route === 'app' && !reducedMotion)
@@ -76,8 +50,6 @@ export function App() {
   const boot = useCallback(() => {
     if (bootedRef.current) return
     bootedRef.current = true
-    // Intent to enter: fetch the shell + editor while SQLite starts, so the
-    // workspace usually mounts without a visible placeholder.
     preloadWorkspaceChunks()
     void initialize(browserSqlJsConfig)
     void useHistoryStore.getState().loadFromStorage()
@@ -85,9 +57,6 @@ export function App() {
 
   useEffect(() => {
     if (route !== 'app') return
-    // Navigation can begin while the homepage entrance still holds the intro
-    // phase; once the workspace route is active the editor chunk must start
-    // immediately rather than waiting for that handoff.
     preloadWorkspaceChunks()
     boot()
   }, [route, boot])

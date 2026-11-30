@@ -1,19 +1,3 @@
-/**
- * Clause mapper — V3 Milestone 5.
- *
- * Maps SQL clauses to source-text spans using a text scan that skips
- * string literals, quoted identifiers and comments. The parser's AST
- * does not carry reliable source positions, so this mapping is purely
- * text-based: each recognized clause keyword starts a span that runs
- * to the next clause keyword (or the end of the statement).
- *
- * The result is used for Monaco clause highlighting and the clickable
- * clause strip in the visualization workspace. When a clause cannot be
- * located (or the text is empty), it is simply absent from the result
- * — callers must handle missing spans gracefully instead of
- * highlighting arbitrary text.
- */
-
 import type {
   NestedQueryTrace,
   QueryBlockId,
@@ -22,41 +6,23 @@ import type {
 import { ROOT_BLOCK_ID, stageKeyFor } from './queryBlocks'
 
 export interface ClauseSpan {
-  /** Pipeline stage this clause belongs to. */
   stage: VisualizedStage
-  /** The keyword that starts the clause, as written (uppercased). */
   keyword: string
-  /** Character offsets into the original text (end exclusive). */
   start: number
   end: number
-  /** 1-based Monaco position of start/end. */
   lineStart: number
   columnStart: number
   lineEnd: number
   columnEnd: number
-  /**
-   * Query block that owns this occurrence. Nested blocks have their own
-   * SELECT/FROM/WHERE, so the stage name alone is ambiguous.
-   */
   blockId: QueryBlockId
-  /**
-   * Block-scoped stage key (`q2:WHERE`; bare `WHERE` for the root). This
-   * is what highlighting and playback activation compare.
-   */
   stageKey: string
 }
 
 export interface ClauseMappingOptions {
-  /** Nested blocks of the statement, used to attribute occurrences. */
   nestedQueries?: NestedQueryTrace[]
-  /** Root block id (defaults to q1). */
   rootBlockId?: QueryBlockId
 }
 
-/**
- * Marks, for every character index, whether it is outside string
- * literals, quoted identifiers, bracket identifiers and comments.
- */
 function codeMaskOf(sql: string): boolean[] {
   const mask = new Array<boolean>(sql.length).fill(true)
   let i = 0
@@ -81,7 +47,6 @@ function codeMaskOf(sql: string): boolean[] {
       continue
     }
     if (char === "'") {
-      // Single-quoted string: '' escapes a quote.
       let j = i + 1
       while (j < sql.length) {
         if (sql[j] === "'" && sql[j + 1] === "'") {
@@ -121,12 +86,6 @@ interface KeywordMatch {
 const KEYWORD_PATTERN =
   /\b(SELECT|DISTINCT|FROM|JOIN|WHERE|GROUP|HAVING|ORDER|LIMIT|OFFSET)\b/gi
 
-/**
- * Find clause-keyword occurrences that sit in code (not inside
- * strings/comments/quoted identifiers). Multi-word clauses (GROUP BY,
- * ORDER BY) require their second word; JOIN spans start at a preceding
- * INNER/LEFT/CROSS modifier when one is directly attached.
- */
 function findClauseKeywords(sql: string, mask: boolean[]): KeywordMatch[] {
   const matches: KeywordMatch[] = []
   for (const match of sql.matchAll(KEYWORD_PATTERN)) {
@@ -143,7 +102,6 @@ function findClauseKeywords(sql: string, mask: boolean[]): KeywordMatch[] {
 
     const upper = text.toUpperCase()
     if (upper === 'GROUP' || upper === 'ORDER') {
-      // Require the following BY (ignoring whitespace/comments between).
       const rest = sql.slice(index + text.length)
       const byMatch = /^\s+BY\b/i.exec(rest)
       if (byMatch === null) continue
@@ -171,8 +129,6 @@ function findClauseKeywords(sql: string, mask: boolean[]): KeywordMatch[] {
                   ? 'HAVING'
                   : 'LIMIT' // LIMIT and OFFSET share the LIMIT stage
 
-    // JOIN: extend the span start backwards across any directly
-    // attached modifiers (LEFT OUTER JOIN starts at LEFT).
     let start = index
     if (upper === 'JOIN') {
       for (;;) {
@@ -196,7 +152,6 @@ interface ParenRegion {
   contentEnd: number
 }
 
-/** True when the first code token inside a parenthesized range is SELECT. */
 function startsWithSelect(sql: string, mask: boolean[], from: number, to: number): boolean {
   let i = from
   while (i < to) {
@@ -214,12 +169,6 @@ function startsWithSelect(sql: string, mask: boolean[], from: number, to: number
   return false
 }
 
-/**
- * Parenthesized regions whose first code token is SELECT, i.e. nested
- * query blocks in source order. The AST carries no positions, so these
- * regions are the only reliable way to attribute a clause keyword to a
- * block. Strings/comments/quoted identifiers never count.
- */
 function findSubqueryRegions(sql: string, mask: boolean[]): ParenRegion[] {
   const stack: number[] = []
   const regions: ParenRegion[] = []
@@ -244,12 +193,6 @@ function normalizeSql(sql: string): string {
   return sql.replace(/\s+/g, ' ').trim().toLowerCase()
 }
 
-/**
- * Attribute source regions to nested blocks. An exact normalized-text
- * match against the block's rendered SQL wins; any remaining block is
- * assigned to the next unclaimed region in source order so multiple
- * occurrences still get distinct, deterministic identities.
- */
 function regionsForBlocks(
   regions: ParenRegion[],
   sql: string,
@@ -280,7 +223,6 @@ function regionsForBlocks(
   return owner
 }
 
-/** Convert a character offset to a 1-based Monaco line/column pair. */
 function positionAt(sql: string, offset: number): { line: number; column: number } {
   let line = 1
   let column = 1
@@ -295,10 +237,6 @@ function positionAt(sql: string, offset: number): { line: number; column: number
   return { line, column }
 }
 
-/**
- * Map the query text to clause spans. Deterministic and total: never
- * throws; unrecognized or missing clauses are simply absent.
- */
 export function mapQueryClauses(
   sql: string,
   options: ClauseMappingOptions = {},
@@ -328,9 +266,6 @@ export function mapQueryClauses(
     return best
   }
 
-  // `undefined` means "inside an unlabeled nested region" — such keywords
-  // belong to no simulated block and are skipped rather than blamed on
-  // the outer query.
   const ownerOf = (offset: number): QueryBlockId | undefined => {
     const region = innermostRegion(offset)
     if (region === -1) return rootId
@@ -351,9 +286,6 @@ export function mapQueryClauses(
     if (keyword === undefined) continue
     const owner = ownerOf(keyword.start)
     if (owner === undefined) continue
-    // The clause ends at the next keyword owned by the same block (or at
-    // the block's own closing parenthesis), never at another block's
-    // keyword. An outer WHERE therefore still covers its subquery text.
     let end = boundaryOf(owner)
     for (let j = i + 1; j < keywords.length; j++) {
       const candidate = keywords[j]
@@ -381,11 +313,6 @@ export function mapQueryClauses(
   return spans.sort((a, b) => a.start - b.start)
 }
 
-/**
- * The span of a stage. Without a block id the root block is preferred,
- * so existing single-query callers keep their behavior and a root WHERE
- * never resolves to an inner WHERE. Pass `blockId` for an exact match.
- */
 export function spanOfStage(
   spans: ClauseSpan[],
   stage: VisualizedStage,

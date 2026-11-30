@@ -3,40 +3,18 @@ import type { SQLiteDatabase } from '../../services/database/sqliteService'
 import { SqlExecutionError, hasExecutableSql } from '../../services/database/sqliteService'
 import { isMutatingStatementType } from '../../services/sql/statementTypes'
 
-/**
- * Application use case: execute the editor's SQL against the active
- * database and persist any committed changes.
- *
- * The store supplies the workspace ports (live connection lookup,
- * persistence, schema refresh) so this module owns orchestration while
- * remaining independent of Zustand. Stale-connection handling is part
- * of the contract: a database switch during execution must never
- * publish the old result into the new workspace.
- */
-
 export interface QueryExecutionEnvironment {
-  /** Current live SQLite connection, or null before initialization. */
   getLiveDatabase: () => SQLiteDatabase | null
-  /** Id of the active database, or null when none is open. */
   getActiveDatabaseId: () => string | null
-  /** Persist the committed bytes; false means the snapshot was not saved. */
   persistActiveDatabase: (db: SQLiteDatabase) => Promise<boolean>
-  /** Called once input and a live connection are confirmed, before execution. */
   onStart: () => void
-  /** True when `db` is still the workspace's live connection. */
   isLive: (db: SQLiteDatabase) => boolean
-  /** Refresh schema and cached metadata for the still-live database. */
   refreshWorkspace: () => void
 }
 
 export interface QueryExecutionOutcome {
   result: QueryExecutionResult
-  /** Whether the result belongs in the workspace's `lastResult`. */
   publish: boolean
-  /**
-   * Whether execution had started (and therefore `isExecuting` must be
-   * cleared). Early validation failures never flip the busy flag.
-   */
   finish: boolean
 }
 
@@ -126,7 +104,6 @@ export async function executeQuery(
       persistencePending: false,
     }
 
-    // Persist schema-affecting/data changes and refresh the explorer.
     const mutating = statements.some((statement) =>
       isMutatingStatementType(statement.statementType),
     )
@@ -139,7 +116,6 @@ export async function executeQuery(
         persistenceError = messageOf(error, 'The database snapshot could not be saved.')
       }
 
-      // Refresh committed schema even when durable persistence fails.
       const stillLive = environment.isLive(db)
       if (stillLive) environment.refreshWorkspace()
 
@@ -157,8 +133,6 @@ export async function executeQuery(
       }
     }
 
-    // A database switch during execution must not surface this result
-    // in the new database's workspace.
     return {
       result,
       publish: environment.isLive(db),

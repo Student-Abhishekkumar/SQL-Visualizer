@@ -17,11 +17,6 @@ import {
   resetDatabaseManagerForTests,
 } from './databaseManager'
 
-/**
- * Database lifecycle integration tests. Uses fake-indexeddb so the
- * multi-database persistence layer is exercised end-to-end in Node.
- */
-
 beforeEach(async () => {
   resetDatabaseManagerForTests()
   await clearAllDatabaseData({ includeHistory: true, includeSavedQueries: true })

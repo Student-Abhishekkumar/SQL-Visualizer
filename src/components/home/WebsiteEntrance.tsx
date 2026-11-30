@@ -25,19 +25,6 @@ import {
 } from './entranceNetwork'
 import './entrance.css'
 
-/*
- * Website entrance: a three-second, full-screen "living query network" that
- * plays once before the homepage. It is intentionally separate from the
- * application initialization loader (AppLoadingScreen): no readiness state,
- * no SQLite coupling, no artificial delay on the real workspace.
- *
- * Timeline (seconds):
- *   0.00–0.45  environment + anchor nodes wake up
- *   0.45–1.30  secondary nodes and the query ring assemble
- *   1.00–2.30  wires draw, illuminate, and carry travelling data signals
- *   1.95–2.55  the wordmark resolves inside its reserved band
- *   2.70–3.00  handoff to the homepage
- */
 const ACCENT_ICONS: Record<LoaderAccent, LucideIcon> = {
   source: Database,
   where: Filter,
@@ -66,7 +53,6 @@ function readViewport() {
   }
 }
 
-/** Visual viewport tracking with coalesced measurements (no resize storms). */
 function useViewport() {
   const [size, setSize] = useState(readViewport)
   useEffect(() => {
@@ -91,7 +77,6 @@ function useViewport() {
   return size
 }
 
-/** Best-effort capability check; CSS still supplies the full experience. */
 function isLowPowerDevice() {
   if (typeof navigator === 'undefined') return false
   const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory
@@ -275,7 +260,6 @@ export function WebsiteEntrance({ exiting = false }: { exiting?: boolean }) {
   const scale = Math.min(viewport.width / network.width, viewport.height / network.height) * fill
   const rootRef = useRef<HTMLDivElement>(null)
 
-  // Stop all CSS animation work while the tab/page is hidden.
   useEffect(() => {
     const apply = () => {
       const root = rootRef.current
@@ -286,8 +270,6 @@ export function WebsiteEntrance({ exiting = false }: { exiting?: boolean }) {
     return () => document.removeEventListener('visibilitychange', apply)
   }, [])
 
-  // The wordmark is anchored to the centre of its reserved band, so it travels
-  // with the composition at every viewport size instead of being pasted on top.
   const brandX = viewport.width / 2 + (network.brand.x + network.brand.w / 2 - network.width / 2) * scale
   const brandY = viewport.height / 2 + (network.brand.y + network.brand.h / 2 - network.height / 2) * scale
   const brandWidth = network.brand.w * scale

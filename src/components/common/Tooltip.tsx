@@ -8,16 +8,10 @@ import {
 interface TooltipProps {
   label: string
   children: ReactNode
-  /** Show the tooltip above (default) or below the target. */
   side?: 'top' | 'bottom'
-  /**
-   * Horizontal alignment to the trigger. `end` keeps tooltips for controls on
-   * the right edge inside their container instead of overflowing it.
-   */
   align?: 'center' | 'end'
 }
 
-/** Dependency-free tooltip available on hover and keyboard focus. */
 export function Tooltip({ label, children, side = 'bottom', align = 'center' }: TooltipProps) {
   const tooltipId = useId()
   const trigger = isValidElement<{ 'aria-describedby'?: string }>(children)

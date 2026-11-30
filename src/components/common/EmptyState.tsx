@@ -7,7 +7,6 @@ interface EmptyStateProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title'> 
   action?: ReactNode
 }
 
-/** Consistent empty content with an optional next action. */
 export function EmptyState({
   title,
   description,

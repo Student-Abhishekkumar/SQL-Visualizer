@@ -6,11 +6,6 @@ import {
 } from './sqliteService'
 import { SCHEMA_SQL, SEED_SQL } from './seedData'
 
-/**
- * Integration tests: run real SQLite (WASM) in Node against the
- * seeded University Database.
- */
-
 async function createSeededDb(): Promise<SQLiteDatabase> {
   const db = await SQLiteDatabase.create()
   db.runRaw(SCHEMA_SQL)
@@ -69,7 +64,6 @@ describe('executeBatch — reads', () => {
     const grouped = db.executeBatch(
       'SELECT department_id, AVG(salary) FROM employees GROUP BY department_id HAVING AVG(salary) > 40000',
     )[0]
-    // All three departments average above 40000 (54333 / 50667 / 55000).
     expect(grouped?.rowCount).toBe(3)
   })
 

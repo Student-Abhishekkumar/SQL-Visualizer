@@ -1,16 +1,3 @@
-/**
- * SQLite parity validation (Stage 2, Milestone 4).
- *
- * Compares the logical simulator's final result with SQLite's real
- * result for the same query. The real result is NEVER altered to make
- * the comparison succeed — a mismatch is reported honestly with enough
- * detail to debug.
- *
- * The actual comparison lives in `parity.ts`; this module owns the
- * validation pipeline (table reads, nested-block validation and the
- * simulate-then-execute flow).
- */
-
 import type { SQLiteDatabase } from '../database/sqliteService'
 import { detectStatementType, parseSql } from '../sql/sqlParser'
 import type {
@@ -30,8 +17,6 @@ import {
   type ColumnMeta,
 } from './sqliteAffinity'
 
-// Re-exported for existing consumers and tests; the implementation lives
-// in `parity.ts` to keep the simulator and DML preview free of a cycle.
 export { compareSimulationWithSqlite } from './parity'
 export type { ComparableSimulationResult } from './parity'
 
@@ -40,7 +25,6 @@ interface RawColumnDefinition {
   collate?: { collate?: { name?: unknown }; name?: unknown } | null
 }
 
-/** Declared collations keyed case-insensitively by column name. */
 function declaredCollations(ast: unknown): Map<string, string> {
   const collations = new Map<string, string>()
   if (ast === null || typeof ast !== 'object') return collations
@@ -59,7 +43,6 @@ function declaredCollations(ast: unknown): Map<string, string> {
   return collations
 }
 
-/** Read a table's full contents and declared comparison metadata from SQLite. */
 export function readTableFromDb(db: SQLiteDatabase, name: string): TableData | null {
   try {
     const quotedName = `"${name.replace(/"/g, '""')}"`
@@ -93,19 +76,10 @@ export function readTableFromDb(db: SQLiteDatabase, name: string): TableData | n
   }
 }
 
-/** Quote an identifier for the SQLite standalone-validation wrapper. */
 function quoteIdentifier(name: string): string {
   return `"${name.replace(/"/g, '""')}"`
 }
 
-/**
- * Build a standalone SQLite statement for a nested block.
- *
- * A block that reads a CTE cannot run in isolation: the CTE definition is
- * not in its own SQL text. Like the CTE path, prerequisite CTE
- * definitions are re-declared first (transitively), so scalar, IN, EXISTS
- * and CTE blocks all compare against the same real SQL they represent.
- */
 function blockValidationSql(block: NestedQueryTrace, trace: VisualizationTrace): string | null {
   const blocks = trace.nestedQueries ?? []
   const byId = new Map(blocks.map((candidate) => [candidate.id, candidate]))
@@ -149,15 +123,6 @@ function cteDefinitionSql(block: NestedQueryTrace): string | null {
   return `${quoteIdentifier(block.cteName)}${columnList} AS (${block.sql})`
 }
 
-/**
- * Independently validate every nested block the simulator produced.
- *
- * Each block is executed on its own against SQLite. A block that was
- * truncated for display is never reported as validated, and a block
- * SQLite cannot execute in isolation is reported as a limitation (`skipped`)
- * rather than invented. Correlated blocks never reach this point: the
- * simulator aborts before producing a trace.
- */
 export function validateNestedBlocks(
   trace: VisualizationTrace,
   db: SQLiteDatabase,
@@ -218,8 +183,6 @@ export function validateNestedBlocks(
       })
       continue
     }
-    // Blocks that read a CTE are validated through a WITH wrapper that
-    // redeclares the prerequisite definitions; a plain block keeps its SQL.
     const validationSql = blockValidationSql(block, trace)
     if (validationSql === null) {
       results.push({
@@ -269,31 +232,20 @@ export function validateNestedBlocks(
 
 export interface SimulateAndValidateOutcome {
   simulation: SimulationOutcome
-  /** SQLite's real result, when the query executed. */
   execution: { columns: string[]; values: unknown[][] } | null
   validation: ValidationResult | null
 }
 
-/**
- * Full pipeline used by the app: simulate the query logically, execute
- * it for real in SQLite only after that simulation succeeds, and validate
- * the simulation against reality. Rejected input never reaches execution.
- */
 export function simulateAndValidate(
   sql: string,
   statements: string[],
   db: SQLiteDatabase,
   options: SimulationOptions = {},
 ): SimulateAndValidateOutcome {
-  // DML never executes on the active connection. It is routed to the
-  // isolated-copy preview, which clones the database bytes and runs the
-  // statement on the clone only.
   const statementType = detectStatementType(statements[0] ?? sql)
   if (statementType === 'INSERT' || statementType === 'UPDATE' || statementType === 'DELETE') {
     return previewDml(sql, statements, db, options)
   }
-  // CREATE/ALTER/DROP use the same clone-only safety boundary. Unsupported
-  // DDL is rejected by its classifier and never reaches the active executor.
   if (statementType === 'CREATE' || statementType === 'ALTER' || statementType === 'DROP') {
     return previewDdl(sql, statements, db)
   }
@@ -309,9 +261,6 @@ export function simulateAndValidate(
   let execution: { columns: string[]; values: unknown[][] } | null = null
   let validation: ValidationResult | null = null
 
-  // Execution is allowed only after a complete, supported read-only
-  // simulation succeeds. Rejected input must never reach SQLite through
-  // this visualization path.
   if (simulation.ok) {
     try {
       const batch = db.executeBatch(statements.length === 1 ? statements[0] ?? sql : sql)
@@ -320,7 +269,6 @@ export function simulateAndValidate(
         execution = { columns: primary.columns, values: primary.values.map((row) => [...row]) }
       }
     } catch {
-      // Execution errors are surfaced by the normal execute path, not here.
       execution = null
     }
   }
@@ -330,9 +278,6 @@ export function simulateAndValidate(
     if ((simulation.trace.nestedQueries?.length ?? 0) > 0) {
       validation = { ...validation, nested: validateNestedBlocks(simulation.trace, db) }
     }
-    // Parity describes the real SQLite result, but a visualization cap
-    // means the simulator never saw the complete relation. A row match
-    // must never be reported as validation in that case.
     if (simulation.trace.incomplete === true) {
       const reasons = simulation.trace.incompleteReasons ?? []
       const note = `The visualization is incomplete${

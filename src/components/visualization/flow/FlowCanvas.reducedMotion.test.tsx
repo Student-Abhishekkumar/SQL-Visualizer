@@ -5,14 +5,6 @@ import { buildFlowGraph, deriveFlowState } from '../../../services/visualization
 import type { StageSnapshot, VisualizationTrace } from '../../../types/visualization'
 import { FlowCanvas } from './FlowCanvas'
 
-/**
- * Reduced-motion regression: when the OS/browser asks for reduced motion
- * the canvas must keep every node and edge, but drop the moving packets
- * and the marching overlay. `motion` caches the preference in module
- * state, so this case lives in its own file to guarantee a clean
- * initialisation with `matches: true`.
- */
-
 function snapshot(
   stage: StageSnapshot['stage'],
   rowCount: number,
@@ -116,10 +108,8 @@ describe('FlowCanvas reduced motion', () => {
       </div>,
     )
 
-    // Structure is intact…
     expect(screen.getByRole('button', { name: /Operation WHERE/ })).toBeTruthy()
     expect(screen.getByRole('button', { name: /Rejected rows/ })).toBeTruthy()
-    // …but nothing is in motion.
     expect(document.querySelectorAll('.flow-packets').length).toBe(0)
     expect(document.querySelectorAll('animateMotion').length).toBe(0)
     expect(document.querySelectorAll('.flow-edge-active').length).toBe(0)

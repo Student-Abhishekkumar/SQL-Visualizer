@@ -1,13 +1,33 @@
-/*
-  SQL Visualizer — homepage cinematic entrance.
-  A single, self-contained surface that adapts to all nine themes through
-  the existing semantic tokens. All motion is transform/opacity only and
-  collapses to a calm static composition under prefers-reduced-motion.
-*/
-
-.home {
+.home,
+.website-entrance {
   --home-ease: cubic-bezier(0.16, 1, 0.3, 1);
   --home-vignette: rgba(0, 0, 0, 0.5);
+  --home-stage-lumen-scale: 0.7;
+  --home-stage-lumen-opacity: 0.6;
+  --home-stage-lumen-width: min(34rem, 74vw);
+  --home-stage-lumen-gradient: linear-gradient(
+    to bottom,
+    transparent 0%,
+    color-mix(in srgb, var(--accent) 26%, transparent) 26%,
+    color-mix(in srgb, var(--accent) 48%, transparent) 50%,
+    color-mix(in srgb, var(--cyan) 22%, transparent) 70%,
+    transparent 100%
+  );
+  --home-stage-bg:
+    radial-gradient(
+      120% 80% at 50% -18%,
+      color-mix(in srgb, var(--accent) 12%, transparent),
+      transparent 58%
+    ),
+    radial-gradient(
+      90% 70% at 100% 118%,
+      color-mix(in srgb, var(--violet) 10%, transparent),
+      transparent 60%
+    ),
+    var(--bg);
+}
+
+.home {
   position: relative;
   height: 100%;
   overflow-y: auto;
@@ -18,8 +38,8 @@
   -webkit-overflow-scrolling: touch;
 }
 
-:root:not(.dark) .home {
-  --home-vignette: rgba(15, 23, 42, 0.08);
+:root:not(.dark) :is(.home, .website-entrance) {
+  --home-vignette: color-mix(in srgb, var(--text-primary) 8%, transparent);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -47,9 +67,6 @@
   transform: none;
 }
 
-/* ------------------------------------------------------------------ */
-/* Primary buttons                                                     */
-/* ------------------------------------------------------------------ */
 .home-btn {
   display: inline-flex;
   align-items: center;
@@ -103,9 +120,6 @@
   font-size: 0.8125rem;
 }
 
-/* ------------------------------------------------------------------ */
-/* Fixed navigation                                                    */
-/* ------------------------------------------------------------------ */
 .home-nav {
   position: fixed;
   inset: 0 0 auto 0;
@@ -239,9 +253,6 @@
   color: var(--text-primary);
 }
 
-/* ------------------------------------------------------------------ */
-/* Hero                                                                */
-/* ------------------------------------------------------------------ */
 .home-hero {
   position: relative;
   display: grid;
@@ -250,18 +261,7 @@
   overflow: hidden;
   padding: clamp(6rem, 16vh, 10rem) clamp(1.25rem, 5vw, 4rem) clamp(2rem, 6vh, 3.5rem);
   isolation: isolate;
-  background:
-    radial-gradient(
-      120% 80% at 50% -18%,
-      color-mix(in srgb, var(--accent) 12%, transparent),
-      transparent 58%
-    ),
-    radial-gradient(
-      90% 70% at 100% 118%,
-      color-mix(in srgb, var(--violet) 10%, transparent),
-      transparent 60%
-    ),
-    var(--bg);
+  background: var(--home-stage-bg);
 }
 
 .home-scene {
@@ -279,17 +279,10 @@
   position: absolute;
   top: -8%;
   left: 50%;
-  width: min(34rem, 74vw);
+  width: var(--home-stage-lumen-width);
   height: 122%;
-  transform: translateX(-50%) scaleX(0.16);
-  background: linear-gradient(
-    to bottom,
-    transparent 0%,
-    color-mix(in srgb, var(--accent) 26%, transparent) 26%,
-    color-mix(in srgb, var(--accent) 48%, transparent) 50%,
-    color-mix(in srgb, var(--cyan) 22%, transparent) 70%,
-    transparent 100%
-  );
+  transform: translateX(-50%) scaleX(1);
+  background: var(--home-stage-lumen-gradient);
   -webkit-mask-image: radial-gradient(58% 78% at 50% 46%, #000 0%, transparent 82%);
   mask-image: radial-gradient(58% 78% at 50% 46%, #000 0%, transparent 82%);
   filter: blur(34px) saturate(1.15);
@@ -363,13 +356,11 @@
   top: 0;
   bottom: 0;
   width: 52%;
-  background:
-    linear-gradient(
-      105deg,
-      color-mix(in srgb, var(--surface-3) 92%, transparent),
-      color-mix(in srgb, var(--bg) 90%, transparent) 68%
-    ),
-    var(--bg);
+  background: linear-gradient(
+    105deg,
+    color-mix(in srgb, var(--surface-3) 58%, transparent),
+    color-mix(in srgb, var(--bg) 62%, transparent) 68%
+  );
   will-change: transform;
   backface-visibility: hidden;
 }
@@ -423,7 +414,6 @@
   background: radial-gradient(ellipse at center, transparent 52%, var(--home-vignette) 100%);
 }
 
-/* Content scrim keeps text contrast over the light column on every theme. */
 .home-hero::after {
   content: '';
   position: absolute;
@@ -527,11 +517,7 @@
   margin: 0 0.55rem;
   opacity: 0.6;
 }
-/* On phones the trust row wrapped around an orphaned separator, so it
-   becomes three short centred lines instead. */
 @media (max-width: 480px) {
-  /* Tighter tracking keeps the eyebrow on one line instead of leaving a
-     lone word (and a stranded rule) on a second line. */
   .home-eyebrow {
     justify-content: center;
     font-size: 0.625rem;
@@ -541,8 +527,6 @@
   .home-eyebrow__rule {
     display: none;
   }
-  /* Right at 320px the line breaks after "workspace"; dropping the dash in
-     that break keeps the second line from starting with a stranded mark. */
   @media (max-width: 360px) {
     .home-eyebrow__sep {
       display: none;
@@ -606,16 +590,11 @@
   border-color: var(--border-strong);
 }
 
-/* ------------------------------------------------------------------ */
-/* Sections                                                            */
-/* ------------------------------------------------------------------ */
 .home-section {
   position: relative;
   padding: clamp(3.25rem, 7vw, 6rem) clamp(1.25rem, 5vw, 4rem);
   border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
 }
-/* The hero already closes with its own scroll cue, so the first section
-   after it needs breathing room, not a second full band. */
 .home-hero + .home-section {
   padding-top: clamp(2rem, 4vw, 3.25rem);
 }
@@ -705,7 +684,6 @@
   color: var(--text-muted);
 }
 
-/* Method — a hairline-separated editorial grid. */
 .home-method {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -761,7 +739,6 @@
   color: var(--text-secondary);
 }
 
-/* Themes */
 .home-theme-rail {
   display: grid;
   gap: clamp(1.5rem, 3vw, 2.5rem);
@@ -840,7 +817,6 @@
   color: var(--accent);
 }
 
-/* Start panel */
 .home-start__panel {
   position: relative;
   overflow: hidden;
@@ -869,7 +845,6 @@
   margin-top: 1rem;
 }
 
-/* Footer */
 .home-footer {
   padding: clamp(3rem, 7vw, 5rem) clamp(1.25rem, 5vw, 4rem) 2rem;
   border-top: 1px solid var(--border);
@@ -938,9 +913,6 @@
   color: var(--text-muted);
 }
 
-/* ------------------------------------------------------------------ */
-/* Scroll reveal                                                       */
-/* ------------------------------------------------------------------ */
 [data-reveal] {
   opacity: 0;
   transform: translateY(22px);
@@ -960,10 +932,46 @@
   }
 }
 
-/* ------------------------------------------------------------------ */
-/* Intro choreography — only for users who have not asked for less.    */
-/* ------------------------------------------------------------------ */
 @media (prefers-reduced-motion: no-preference) {
+  .home[data-intro='prelude'] .home-lumen {
+    opacity: var(--home-stage-lumen-opacity);
+    transform: translateX(-50%) scaleX(var(--home-stage-lumen-scale));
+  }
+  .home[data-intro='prelude'] .home-seam {
+    opacity: 0;
+    transform: translateX(-0.5px) scaleY(0);
+  }
+  .home[data-intro='prelude'] .home-horizon,
+  .home[data-intro='prelude'] .home-strata span {
+    opacity: 0;
+  }
+  .home[data-intro='prelude'] .home-shutter--left,
+  .home[data-intro='prelude'] .home-shutter--right {
+    transform: translateX(0) rotateY(0deg);
+  }
+  .home[data-intro='prelude'] .home-rise {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  .home[data-intro='prelude'] .home-line > span {
+    transform: translateY(112%);
+  }
+  .home[data-intro='prelude'] .home-hero::after {
+    opacity: 0;
+  }
+  .home[data-intro='playing'] .home-hero::after {
+    animation: home-fade-in 0.9s ease 0.45s both;
+  }
+  .home[data-intro='prelude'] .home-nav,
+  .home[data-intro='prelude'] .home-hero__foot {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .home[data-intro='playing'] .home-nav,
+  .home[data-intro='playing'] .home-hero__foot {
+    animation: home-fade-in 0.5s ease 0.15s both;
+  }
+
   .home[data-intro='playing'] .home-lumen {
     animation: home-lumen-in 2.2s var(--home-ease) 0.1s both;
   }
@@ -1005,8 +1013,8 @@
 
 @keyframes home-lumen-in {
   from {
-    opacity: 0;
-    transform: translateX(-50%) scaleX(0.16);
+    opacity: var(--home-stage-lumen-opacity);
+    transform: translateX(-50%) scaleX(var(--home-stage-lumen-scale));
   }
   to {
     opacity: 1;
@@ -1065,7 +1073,6 @@
   50% { transform: translateY(3px); }
 }
 
-/* Reduced-effects trims heavy materials without changing the palette. */
 .home.is-calm .home-nav {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
@@ -1073,7 +1080,14 @@
 }
 .home.is-calm .home-lumen {
   filter: blur(12px);
-  opacity: 0.85;
+}
+.home.is-calm[data-intro='prelude'] .home-lumen {
+  opacity: var(--home-stage-lumen-opacity);
+  transform: translateX(-50%) scaleX(var(--home-stage-lumen-scale));
+}
+.reduce-effects .website-entrance .cl-glow {
+  display: block;
+  filter: blur(12px) saturate(1.15);
 }
 .home.is-calm .home-horizon {
   display: none;
@@ -1088,9 +1102,6 @@
   backdrop-filter: none;
 }
 
-/* ------------------------------------------------------------------ */
-/* Responsive art direction                                           */
-/* ------------------------------------------------------------------ */
 @media (max-width: 900px) {
   .home-nav__links {
     display: none;
@@ -1111,6 +1122,10 @@
 }
 
 @media (max-width: 640px) {
+  .home,
+  .website-entrance {
+    --home-stage-lumen-width: min(22rem, 82vw);
+  }
   .home-nav {
     height: 60px;
     gap: 0.5rem;
@@ -1128,9 +1143,6 @@
   }
   .home-headline {
     font-size: clamp(2.5rem, 12.5vw, 3.6rem);
-  }
-  .home-lumen {
-    width: min(22rem, 82vw);
   }
   .home-theme-rail__grid {
     grid-template-columns: repeat(2, 1fr);
@@ -1151,7 +1163,6 @@
 }
 
 @media (max-width: 640px) {
-  /* The seam is a spine on wide screens; on phones it crosses the copy. */
   .home-seam {
     opacity: 0.26;
   }
@@ -1178,9 +1189,6 @@
   }
 }
 
-/* ------------------------------------------------------------------ */
-/* Mobile-first: safe areas, touch targets, prominent CTA.            */
-/* ------------------------------------------------------------------ */
 @supports (padding: env(safe-area-inset-top)) {
   .home-nav {
     height: calc(68px + env(safe-area-inset-top));
@@ -1206,7 +1214,6 @@
   }
 }
 
-/* Comfortable 44px touch targets on touch devices and small/medium screens. */
 @media (pointer: coarse), (max-width: 900px) {
   .home-icon-btn {
     width: 44px;
@@ -1220,7 +1227,6 @@
   }
 }
 
-/* Make the primary hero CTAs large, thumb-friendly targets on phones. */
 @media (max-width: 640px) {
   .home-hero__content .home-cta {
     width: 100%;
@@ -1230,7 +1236,6 @@
   }
 }
 
-/* Short landscape phones: compress the hero so the CTA stays reachable. */
 @media (max-height: 480px) and (orientation: landscape) {
   .home-hero {
     padding-top: calc(4.25rem + env(safe-area-inset-top));

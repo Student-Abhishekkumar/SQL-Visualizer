@@ -1,7 +1,6 @@
 import { detectStatementType, parseSql } from '../sql/sqlParser'
 import { interpretExpression, type Expression } from './astInterpreter'
 
-/** Conservative, explicitly classified DML accepted by the preview executor. */
 export type SupportedDml =
   | {
       kind: 'INSERT'
@@ -26,8 +25,6 @@ export type DmlInterpretation =
   | { supported: true; statement: SupportedDml }
   | { supported: false; reasons: string[] }
 
-// The parser's DML AST is only partially typed. This boundary keeps the
-// unchecked payload out of the typed simulator.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Raw = any
 
@@ -89,7 +86,6 @@ function interpretDefaultValues(sql: string): DmlInterpretation | null {
   return { supported: true, statement: { kind: 'INSERT', sql, table: match[1] as string, columns: null, input: { kind: 'DEFAULT VALUES' } } }
 }
 
-/** Preserve the user's source SELECT instead of re-quoting it through sqlify. */
 function sourceSelectSql(sql: string): string | null {
   let depth = 0
   let index = 0
@@ -125,7 +121,6 @@ function sourceSelectSql(sql: string): string | null {
   return null
 }
 
-/** Parse and classify the only DML forms allowed to enter isolated execution. */
 export function interpretDml(statements: string[]): DmlInterpretation {
   if (statements.length === 0) return unsupported('There is no SQL statement to visualize.')
   if (statements.length > 1) return unsupported('Multiple statements are not visualizable. Write one INSERT, UPDATE, DELETE, or SELECT statement.')

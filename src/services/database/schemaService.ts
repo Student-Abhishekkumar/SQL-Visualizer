@@ -6,18 +6,11 @@ import type {
 } from '../../types/database'
 import type { SQLiteDatabase } from './sqliteService'
 
-/**
- * Schema introspection for the database explorer.
- * All information comes from live SQLite pragmas and catalog queries —
- * nothing is hardcoded, so any user-created table is discovered.
- */
-
 interface TableRow {
   name: string
   sql: string | null
 }
 
-/** User tables (system tables excluded), sorted alphabetically. */
 export function getDatabaseSchema(db: SQLiteDatabase, dbName: string): DatabaseSchema {
   const { values: tableRows } = db.queryAll(
     `SELECT name, sql FROM sqlite_master
@@ -53,7 +46,6 @@ export function getDatabaseSchema(db: SQLiteDatabase, dbName: string): DatabaseS
   }
 }
 
-/** Columns, indexes (with PK/FK flags) and live row count for one table. */
 export function getTableSchema(
   db: SQLiteDatabase,
   tableName: string,
@@ -61,9 +53,7 @@ export function getTableSchema(
 ): TableSchema {
   const safeName = quoteIdentifier(tableName)
 
-  // PRAGMA table_info: [cid, name, type, notnull, dflt_value, pk]
   const { values: columnRows } = db.queryAll(`PRAGMA table_info(${safeName})`)
-  // PRAGMA foreign_key_list: [id, seq, table, from, to, on_update, on_delete, match]
   const { values: fkRows } = db.queryAll(`PRAGMA foreign_key_list(${safeName})`)
 
   const foreignKeyByColumn = new Map<string, { table: string; column: string }>()
@@ -71,7 +61,6 @@ export function getTableSchema(
     const from = String(row[3] ?? '')
     const toTable = String(row[2] ?? '')
     const toColumn = row[4] == null ? '' : String(row[4])
-    // A column can participate in a composite FK; first mapping wins.
     if (!foreignKeyByColumn.has(from)) {
       foreignKeyByColumn.set(from, { table: toTable, column: toColumn })
     }
@@ -116,10 +105,8 @@ export function getTableSchema(
   return table
 }
 
-/** Indexes and unique constraints for a table (PRAGMA index_list). */
 export function getTableIndexes(db: SQLiteDatabase, tableName: string): IndexSchema[] {
   const safeName = quoteIdentifier(tableName)
-  // PRAGMA index_list: [seq, name, unique, origin, partial]
   const { values: indexRows } = db.queryAll(`PRAGMA index_list(${safeName})`)
 
   const indexes: IndexSchema[] = []
@@ -130,7 +117,6 @@ export function getTableIndexes(db: SQLiteDatabase, tableName: string): IndexSch
     const origin: IndexSchema['origin'] =
       originRaw === 'pk' ? 'pk' : originRaw === 'u' ? 'unique' : 'created'
 
-    // PRAGMA index_info: [seqno, cid, name]
     const { values: columnRows } = db.queryAll(
       `PRAGMA index_info(${quoteIdentifier(indexName)})`,
     )
@@ -148,7 +134,6 @@ export function getTableIndexes(db: SQLiteDatabase, tableName: string): IndexSch
   return indexes
 }
 
-/** Aggregate table/row stats used by database metadata. */
 export function getSchemaStats(schema: DatabaseSchema): {
   tableCount: number
   rowCount: number
@@ -159,12 +144,10 @@ export function getSchemaStats(schema: DatabaseSchema): {
   }
 }
 
-/** Double-quoted identifier with embedded quotes escaped. */
 export function quoteIdentifier(identifier: string): string {
   return `"${identifier.replace(/"/g, '""')}"`
 }
 
-/** Single-quoted SQL literal with embedded quotes escaped. */
 export function quoteLiteral(value: string): string {
   return `'${value.replace(/'/g, "''")}'`
 }

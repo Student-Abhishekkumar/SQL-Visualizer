@@ -1,13 +1,3 @@
-/**
- * Query text utilities used by the execution engine and UI.
- */
-
-/**
- * Split a SQL batch into individual statements on top-level semicolons.
- * Respects string literals (single, double, backtick), bracket
- * identifiers, escaped quotes, and dash or block comments, so a
- * semicolon inside any of them never splits statements.
- */
 export function splitStatements(sql: string): string[] {
   const statements: string[] = []
   let current = ''
@@ -24,7 +14,6 @@ export function splitStatements(sql: string): string[] {
         if (ch === ']') quote = null
       } else if (ch === quote) {
         if (sql[i + 1] === quote) {
-          // Escaped quote ('' inside a string literal).
           current += sql[i + 1]
           i++
         } else {
@@ -76,7 +65,6 @@ export function splitStatements(sql: string): string[] {
     .filter(hasExecutableContent)
 }
 
-/** True when text contains real SQL content beyond whitespace/comments. */
 export function hasExecutableContent(text: string): boolean {
   const stripped = text
     .replace(/--[^\n]*/g, ' ')
@@ -85,12 +73,10 @@ export function hasExecutableContent(text: string): boolean {
   return stripped.length > 0
 }
 
-/** Collapse all whitespace runs (including newlines) to single spaces. */
 export function normalizeWhitespace(text: string): string {
   return text.replace(/\s+/g, ' ').trim()
 }
 
-/** Count statements without executing anything. */
 export function countStatements(sql: string): number {
   return splitStatements(sql).length
 }

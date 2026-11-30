@@ -1,12 +1,3 @@
-/**
- * Stage 15 failure injection: blocks real chunk downloads in a real browser,
- * checks the recovery surface, then unblocks and recovers through Retry.
- *
- *   QA_MODE=dev  (default) Vite dev server on :5176
- *   QA_MODE=prod           vite preview of dist/ on :4176
- *
- * Exits non-zero when any check fails.
- */
 import { spawn } from 'node:child_process'
 import { join } from 'node:path'
 import { launchBrowser } from './cdp.mjs'
@@ -37,7 +28,6 @@ async function startServer() {
       const response = await fetch(BASE)
       if (response.ok) return child
     } catch {
-      /* not listening yet */
     }
     await sleep(200)
   }
@@ -50,7 +40,6 @@ async function waitFor(page, expression, timeout = 20_000) {
     try {
       if (await page.evaluate(expression)) return true
     } catch {
-      /* navigation in flight */
     }
     await sleep(100)
   }
@@ -76,11 +65,8 @@ try {
   const block = async (patterns) =>
     page.connection.send('Network.setBlockedURLs', { urls: patterns }, page.sessionId)
   const countMatching = (fragment) => requests.filter((url) => url.includes(fragment)).length
-  // Hash-only navigation would reuse the mounted app, so every scenario asks
-  // for a genuinely fresh document through a unique query string.
   const openRoute = (hash) => page.navigate(`${BASE}/?s=${(sequence += 1)}${hash}`)
 
-  // --- A. workspace shell download fails -------------------------------
   await block(['*MainLayout*'])
   const aNav = navigations
   await openRoute('/#/app')
@@ -104,7 +90,6 @@ try {
   check('A9 card is gone after recovery', !(await page.evaluate(hasText("The workspace didn't load"))))
   check('A10 retry does not reload the page', navigations === aRetryNav, `navigations=${navigations - aRetryNav}`)
 
-  // --- B. editor chunk fails, workspace stays --------------------------
   await block(['*SQLEditorSurface*'])
   const bNav = navigations
   await openRoute('/#/app')
@@ -115,7 +100,6 @@ try {
   await page.evaluate(clickButton('Try again'))
   check('B4 editor retry mounts Monaco', await waitFor(page, "!!document.querySelector('.monaco-editor')", 40_000))
 
-  // --- C. canvas chunk fails, editor stays -----------------------------
   await block(['*VisualizationWorkspace*'])
   const cNav = navigations
   await openRoute('/#/app')
@@ -137,10 +121,6 @@ try {
     ),
   )
 
-  // --- D. network loss while the app is already open -------------------
-  // A reload while offline never reaches the app (the browser shows its own
-  // error page), so the realistic case is a chunk requested after the
-  // connection drops: open Canvas while offline.
   await block([])
   await openRoute('/#/app')
   check('D0 workspace ready before going offline', await waitFor(page, workspaceMounted, 40_000))
@@ -164,7 +144,6 @@ try {
     await waitFor(page, "!!document.querySelector('[aria-label=\"Visualization mode\"], canvas')", 30_000),
   )
 
-  // --- E. the card at every target viewport ----------------------------
   await block(['*MainLayout*'])
   for (const [width, height] of [[320, 568], [360, 800], [390, 844], [430, 932], [1366, 768], [1440, 900]]) {
     await page.connection.send(
@@ -189,9 +168,6 @@ try {
   }
   await page.connection.send('Emulation.clearDeviceMetricsOverride', {}, page.sessionId)
 
-  // --- G. the same card under every theme -------------------------------
-  // Text and border colours are compared with the card's own background so a
-  // theme that forgets a token fails here instead of only in a screenshot.
   const contrastProbe = `(() => {
     const rgba = (value) => {
       const n = (value.match(/[\\d.]+/g) ?? []).map(Number)
@@ -247,9 +223,6 @@ try {
   await page.evaluate("localStorage.removeItem('sql-visualizer-theme')")
   await block([])
 
-  // When a preload link fails, Vite's helper rethrows the link's Event; a
-  // rethrown Event is not an application error, so it is reported separately
-  // instead of being counted as one (see the Stage 15 report).
   const eventExceptions = page.pageErrors.filter((entry) => entry === 'Event')
   const errorExceptions = page.pageErrors.filter((entry) => entry !== 'Event')
   check('F1 no uncaught application errors', errorExceptions.length === 0, JSON.stringify(errorExceptions))

@@ -7,23 +7,6 @@ import type { DatabaseInfo } from '../../types/database'
 import type { HistoryEntry, SavedQuery } from '../../types/query'
 import { UNIVERSITY_DB_NAME } from '../database/seedData'
 
-/**
- * Browser persistence on top of IndexedDB.
- *
- * v2 stores (one workspace, many independent databases):
- *  - databases : persistent metadata records (DatabaseInfo)
- *  - snapshots : serialized SQLite bytes, keyed by database id
- *  - app       : small key/value app state (active database id)
- *  - history   : executed query log (results are never stored)
- *  - queries   : user-saved named queries
- *
- * The v1 `database` store is kept untouched so an upgrade can migrate
- * its single snapshot into a proper database record without losing data.
- *
- * All operations degrade gracefully (return null/[]) when IndexedDB is
- * unavailable (private mode, test environments).
- */
-
 const DB_NAME = 'sql-visualizer'
 const DB_VERSION = 2
 
@@ -38,7 +21,6 @@ const STORE_APP = 'app'
 export const ACTIVE_DATABASE_KEY = 'activeDatabaseId'
 const LEGACY_MIGRATED_KEY = 'legacyWorkspaceMigrated'
 
-/** Stable id used when migrating the v1 single-snapshot database. */
 export const LEGACY_DATABASE_ID = 'legacy-university'
 
 let dbPromise: Promise<IDBPDatabase> | null = null
@@ -72,8 +54,6 @@ function getDb(): Promise<IDBPDatabase> | null {
         }
       },
     }).then(async (database) => {
-      // Migration runs after the version-change transaction commits so we
-      // can use idb's promise API for cursor-independent, idempotent work.
       try {
         await migrateLegacyWorkspace(database)
         return database
@@ -88,20 +68,12 @@ function getDb(): Promise<IDBPDatabase> | null {
   }
 
   dbPromise = attempt
-  // A rejected attempt must not poison later retries. The identity check
-  // prevents an old rejection from clearing a newer initialization attempt.
   void attempt.catch(() => {
     if (dbPromise === attempt) dbPromise = null
   })
   return attempt
 }
 
-/**
- * Move the v1 `database/current` snapshot into a `databases` record +
- * `snapshots` entry and tag legacy history/saved queries with that id.
- * Idempotent: guarded by an app-state marker so deleting every database
- * never resurrects the legacy snapshot.
- */
 async function migrateLegacyWorkspace(db: IDBPDatabase): Promise<void> {
   try {
     const marker = (await db.get(STORE_APP, LEGACY_MIGRATED_KEY)) as
@@ -109,7 +81,6 @@ async function migrateLegacyWorkspace(db: IDBPDatabase): Promise<void> {
       | undefined
     if (marker?.value === true) return
 
-    // Existing v2 records mean this workspace is already migrated.
     if ((await db.count(STORE_DATABASES)) > 0) {
       await db.put(STORE_APP, { key: LEGACY_MIGRATED_KEY, value: true })
       return
@@ -130,7 +101,6 @@ async function migrateLegacyWorkspace(db: IDBPDatabase): Promise<void> {
         template: 'example',
         createdAt: now,
         updatedAt: now,
-        // Accurate stats are refreshed the first time the database is opened.
         tableCount: 0,
         rowCount: 0,
         sizeBytes: bytes.byteLength,
@@ -159,7 +129,6 @@ async function migrateLegacyWorkspace(db: IDBPDatabase): Promise<void> {
   }
 }
 
-/** Add `databaseId` to persisted rows created before v2. */
 async function tagLegacyRows(
   transaction: IDBPTransaction<unknown, string[], 'readwrite'>,
   storeName: string,
@@ -173,8 +142,6 @@ async function tagLegacyRows(
       .map((row) => store.put({ ...row, databaseId: id })),
   )
 }
-
-// --------------------------- Database metadata ----------------------------
 
 export async function loadDatabaseRecords(): Promise<DatabaseInfo[]> {
   const db = await getDb()
@@ -208,8 +175,6 @@ export async function deleteDatabaseRecord(id: string): Promise<boolean> {
     return false
   }
 }
-
-// --------------------------- Database snapshots ---------------------------
 
 export async function loadDatabaseSnapshot(id: string): Promise<Uint8Array | null> {
   const db = await getDb()
@@ -249,8 +214,6 @@ export async function deleteDatabaseSnapshot(id: string): Promise<boolean> {
   }
 }
 
-// ----------------------------- App state ----------------------------------
-
 export async function loadActiveDatabaseId(): Promise<string | null> {
   const db = await getDb()
   if (!db) return null
@@ -275,21 +238,16 @@ export async function saveActiveDatabaseId(id: string | null): Promise<boolean> 
   }
 }
 
-// ------------------------------- History ----------------------------------
-
 export const HISTORY_LIMIT = 200
 
 function compareHistoryEntries(a: HistoryEntry, b: HistoryEntry, preferredId?: string): number {
   const chronological = b.timestamp - a.timestamp
   if (chronological !== 0) return chronological
-  // A newly inserted entry wins timestamp ties. Other ties retain IndexedDB's
-  // stable key order because older records have no finer-grained ordering.
   if (a.id === preferredId) return -1
   if (b.id === preferredId) return 1
   return 0
 }
 
-/** Read newest-first history and delete only actual overflow in one transaction. */
 async function readAndTrimHistory(
   db: IDBPDatabase,
   inserted?: HistoryEntry,
@@ -322,7 +280,6 @@ export async function addHistoryEntry(entry: HistoryEntry): Promise<void> {
   try {
     await readAndTrimHistory(db, entry)
   } catch {
-    /* non-fatal */
   }
 }
 
@@ -332,7 +289,6 @@ export async function deleteHistoryEntry(id: string): Promise<void> {
   try {
     await db.delete(STORE_HISTORY, id)
   } catch {
-    /* non-fatal */
   }
 }
 
@@ -342,7 +298,6 @@ export async function clearHistory(): Promise<void> {
   try {
     await db.clear(STORE_HISTORY)
   } catch {
-    /* non-fatal */
   }
 }
 
@@ -360,7 +315,6 @@ export async function deleteHistoryForDatabase(databaseId: string): Promise<void
     )
     await tx.done
   } catch {
-    /* non-fatal */
   }
 }
 
@@ -370,11 +324,8 @@ export async function clearSavedQueries(): Promise<void> {
   try {
     await db.clear(STORE_QUERIES)
   } catch {
-    /* non-fatal */
   }
 }
-
-// ---------------------------- Saved queries --------------------------------
 
 export async function loadSavedQueries(): Promise<SavedQuery[]> {
   const db = await getDb()
@@ -393,7 +344,6 @@ export async function saveSavedQuery(query: SavedQuery): Promise<void> {
   try {
     await db.put(STORE_QUERIES, query)
   } catch {
-    /* non-fatal */
   }
 }
 
@@ -403,17 +353,9 @@ export async function deleteSavedQuery(id: string): Promise<void> {
   try {
     await db.delete(STORE_QUERIES, id)
   } catch {
-    /* non-fatal */
   }
 }
 
-// ------------------------------- Test / reset ------------------------------
-
-/**
- * Clear every persisted database record, snapshot and the active-id
- * marker. History and saved queries are left alone unless requested.
- * Intended for tests and a full workspace reset, never normal flows.
- */
 export async function clearAllDatabaseData(
   options: { includeHistory?: boolean; includeSavedQueries?: boolean } = {},
 ): Promise<void> {
@@ -429,11 +371,9 @@ export async function clearAllDatabaseData(
     if (options.includeHistory) await db.clear(STORE_HISTORY)
     if (options.includeSavedQueries) await db.clear(STORE_QUERIES)
   } catch {
-    /* non-fatal */
   }
 }
 
-/** Drop the cached IndexedDB connection (tests / hot reload). */
 export function closePersistence(): void {
   const pending = dbPromise
   dbPromise = null

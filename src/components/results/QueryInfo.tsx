@@ -6,11 +6,6 @@ interface QueryInfoProps {
   result: QueryExecutionResult | null
 }
 
-/**
- * Execution metadata — only real, observed facts:
- * statement types, timings, row counts, referenced tables and the
- * SQLite library version. No invented statistics.
- */
 export function QueryInfo({ result }: QueryInfoProps) {
   const sqliteVersion = (() => {
     try {

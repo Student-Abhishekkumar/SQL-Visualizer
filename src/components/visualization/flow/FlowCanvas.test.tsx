@@ -8,13 +8,6 @@ import type { FlowGraph } from '../../../types/flowGraph'
 import type { StageSnapshot, VisualizationTrace } from '../../../types/visualization'
 import { FlowCanvas } from './FlowCanvas'
 
-/**
- * Canvas interaction tests. These run in jsdom, so SVG SMIL animations do
- * not actually play — we assert the DOM that drives them (active edges,
- * packet count, legend) and the interaction contract (selection,
- * keyboard activation, preview expansion, connected-edge emphasis).
- */
-
 function snapshot(
   stage: StageSnapshot['stage'],
   rowCount: number,
@@ -66,7 +59,6 @@ function makeTrace(): VisualizationTrace {
         alias: 'e',
         columns: ['name', 'salary'],
         rowCount: 8,
-        // Six real-looking preview rows so the expand control has work to do.
         previewRows: Array.from({ length: 6 }, (_, index) => ({
           id: `employees#${index + 1}`,
           values: [`person ${index + 1}`, 50000 + index],
@@ -86,7 +78,6 @@ function makeTrace(): VisualizationTrace {
 
 const graph = buildFlowGraph(makeTrace())
 
-/** Two real source tables merging into a JOIN, for input-wire coverage. */
 function makeJoinTrace(): VisualizationTrace {
   const base = makeTrace()
   const stages: VisualizationTrace['stages'] = ['FROM', 'JOIN', 'SELECT']
@@ -122,7 +113,6 @@ function makeJoinTrace(): VisualizationTrace {
 
 const joinGraph = buildFlowGraph(makeJoinTrace())
 
-/** FROM → WHERE → GROUP BY → HAVING → SELECT, with real groups/branches. */
 function makeGroupTrace(): VisualizationTrace {
   const base = makeTrace()
   const stages: VisualizationTrace['stages'] = [
@@ -217,7 +207,6 @@ function renderGraph(
   const view = render(tree(targetGraph, state, overrides))
   return {
     onSelectNode,
-    /** Re-render the same mounted canvas with another graph or state. */
     renderWith: (
       nextGraph: FlowGraph,
       nextState: ReturnType<typeof deriveFlowState>,
@@ -232,14 +221,12 @@ function readPath(edgeId: string): SVGPathElement {
   return path as unknown as SVGPathElement
 }
 
-/** Edge ids of the active hover trace, in paint order. */
 function hoverPacketEdgeIds(): string[] {
   return [...document.querySelectorAll('.flow-packets [data-mode="hover"]')].map(
     (group) => group.getAttribute('data-edge-id')!,
   )
 }
 
-/** Edge ids that the default full-pipeline animation should cover. */
 function flowableEdgeIds(
   targetGraph: FlowGraph,
   state: ReturnType<typeof deriveFlowState>,
@@ -251,18 +238,10 @@ function flowableEdgeIds(
     .map((edge) => edge.id)
 }
 
-/**
- * Every coordinate in a path string. Comparing numbers rather than the
- * serialised text keeps the check about geometry, not CSS formatting.
- */
 function pathNumbers(value: string): number[] {
   return (value.match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number)
 }
 
-/**
- * A packet stream must ride the exact geometry of its own wire: the dots
- * are offset along the same path data the edge itself is drawn with.
- */
 function expectPacketPath(group: Element): void {
   const edgeId = group.getAttribute('data-edge-id')!
   const wire = readPath(edgeId)
@@ -283,8 +262,6 @@ function expectPacketPath(group: Element): void {
   const xs = wirePoints.filter((_, index) => index % 2 === 0)
   const ys = wirePoints.filter((_, index) => index % 2 === 1)
   for (const [x, y] of samples) {
-    // A cubic stays inside the convex hull of its control points, so the
-    // sampled polyline cannot wander off the drawn wire.
     expect(x).toBeGreaterThanOrEqual(Math.min(...xs) - 0.5)
     expect(x).toBeLessThanOrEqual(Math.max(...xs) + 0.5)
     expect(y).toBeGreaterThanOrEqual(Math.min(...ys) - 0.5)
@@ -292,7 +269,6 @@ function expectPacketPath(group: Element): void {
   }
 }
 
-/** Every hover packet must ride exactly one real edge path. */
 function expectHoverPacketsOn(packetIds: string[]): void {
   for (const edgeId of packetIds) {
     const group = document.querySelector(
@@ -304,12 +280,6 @@ function expectHoverPacketsOn(packetIds: string[]): void {
   }
 }
 
-/**
- * Regression guard for the "connections disappeared" report: every edge
- * must be a real cubic curve with a directional arrowhead, a readable
- * stroke and a zoom-independent width. The old `--border-strong` hairline
- * at 42% opacity was invisible against the canvas.
- */
 function expectReadableWire(path: SVGPathElement): void {
   const d = path.getAttribute('d') ?? ''
   expect(d).toMatch(/^M\s-?[\d.]+/)
@@ -331,7 +301,6 @@ interface RenderedBox {
   height: number
 }
 
-/** Read the live geometry a user actually sees in the canvas. */
 function renderedBoxes(): RenderedBox[] {
   return Array.from(document.querySelectorAll<HTMLElement>('.flow-node')).map((element) => ({
     id: element.dataset.nodeId ?? '',
@@ -376,8 +345,6 @@ describe('FlowCanvas', () => {
     expect(screen.getByRole('button', { name: /Operation WHERE/ })).toBeTruthy()
     expect(screen.getByRole('button', { name: /Intermediate result after WHERE/ })).toBeTruthy()
     expect(screen.getByRole('button', { name: /Rejected rows/ })).toBeTruthy()
-    // Each node exposes its theme accent key rather than a hard-coded
-    // colour, so light/dark styling stays consistent for every operation.
     expect(
       screen.getByRole('button', { name: /Source table employees/ }).getAttribute('data-accent'),
     ).toBe('source')
@@ -408,7 +375,6 @@ describe('FlowCanvas', () => {
     fireEvent.keyDown(where, { key: ' ' })
     expect(onSelectNode).toHaveBeenCalledTimes(3)
 
-    // The second click of a double-click must not toggle it back off.
     fireEvent.click(where, { detail: 2 })
     expect(onSelectNode).toHaveBeenCalledTimes(3)
   })
@@ -469,10 +435,8 @@ describe('FlowCanvas', () => {
     expect(expected.edgeIds.size).toBeGreaterThan(0)
     expect(hoverPacketEdgeIds().sort()).toEqual([...expected.edgeIds].sort())
     expectHoverPacketsOn(hoverPacketEdgeIds())
-    // Hover suppresses the default pipeline animation everywhere else.
     expect(document.querySelectorAll('.flow-packets [data-mode="playback"]')).toHaveLength(0)
 
-    // FROM → WHERE animates; the accepted branch out of WHERE must not.
     const incoming = graph.edges.find((edge) => edge.to === 'op-WHERE')!
     expect(readPath(incoming.id).parentElement?.getAttribute('data-hover-path')).toBe('true')
     const outgoing = graph.edges.find(
@@ -482,12 +446,10 @@ describe('FlowCanvas', () => {
     expect(readPath(outgoing.id).parentElement?.getAttribute('data-hover-path')).toBeNull()
     expect(hoverPacketEdgeIds()).not.toContain(outgoing.id)
 
-    // The hovered node is prominent and is the trace destination.
     expect(where.getAttribute('data-hovered')).toBe('true')
     const canvas = screen.getByRole('application')
     expect(canvas.getAttribute('data-hovered-node')).toBe('op-WHERE')
     expect(canvas.getAttribute('data-trace-mode')).toBe('hover')
-    // Downstream nodes stay visible, just unanimated.
     expect(
       screen.getByRole('button', { name: /Intermediate result after WHERE/ }),
     ).toBeInTheDocument()
@@ -563,12 +525,10 @@ describe('FlowCanvas', () => {
 
     const groupExpected = traceUpstreamPath(groupGraph, 'op-GROUP_BY')
     expect(hoverPacketEdgeIds().sort()).toEqual([...groupExpected.edgeIds].sort())
-    // Fan-out group members are downstream of GROUP BY, not upstream.
     for (const edge of groupGraph.edges.filter((edge) => edge.kind === 'group-member')) {
       expect(hoverPacketEdgeIds()).not.toContain(edge.id)
     }
 
-    // Moving directly onto HAVING swaps the route in one update.
     const having = screen.getByRole('button', { name: /Operation HAVING/ })
     fireEvent.pointerOver(having)
     const havingExpected = traceUpstreamPath(groupGraph, 'op-HAVING')
@@ -577,7 +537,6 @@ describe('FlowCanvas', () => {
     expectHoverPacketsOn(hoverPacketEdgeIds())
     expect(groupBy.getAttribute('data-hovered')).toBeNull()
     expect(having.getAttribute('data-hovered')).toBe('true')
-    // The old route is replaced, never painted twice.
     expect(document.querySelectorAll('.flow-packets [data-mode="hover"]')).toHaveLength(
       havingExpected.edgeIds.size,
     )
@@ -636,7 +595,6 @@ describe('FlowCanvas', () => {
     const expected = traceUpstreamPath(graph, 'op-WHERE')
 
     fireEvent.pointerDown(where, { button: 0, pointerId: 71, clientX: 10, clientY: 10 })
-    // Crossing another node mid-drag must not steal the inspected route.
     fireEvent.pointerOver(
       screen.getByRole('button', { name: /Intermediate result after WHERE/ }),
     )
@@ -679,7 +637,6 @@ describe('FlowCanvas', () => {
     expect(canvas.getAttribute('data-trace-mode')).toBe('hover')
     expect(document.querySelectorAll('[data-selected-path]')).toHaveLength(0)
     expect(hoverPacketEdgeIds().sort()).toEqual([...hoverExpected.edgeIds].sort())
-    // Pinned selection is remembered, not destroyed.
     expect(canvas.getAttribute('data-selected-node')).toBe('op-WHERE')
 
     fireEvent.pointerOut(acceptedNode)
@@ -699,7 +656,6 @@ describe('FlowCanvas', () => {
 
     const expected = traceUpstreamPath(graph, 'op-WHERE')
     expect(hoverPacketEdgeIds().sort()).toEqual([...expected.edgeIds].sort())
-    // Playback's marching dashes still follow the simulator's active stage.
     expect(document.querySelectorAll('.flow-edge-active')).toHaveLength(
       state.packetEdgeIds.length,
     )
@@ -721,8 +677,6 @@ describe('FlowCanvas', () => {
   })
 
   it('keeps hover animation working when playback is paused', () => {
-    // Playback paused between stages: nothing is active, yet hovering a node
-    // must still animate its upstream route.
     const state = deriveFlowState(graph, new Set(['FROM', 'WHERE']), null, false)
     renderGraph(graph, state)
     expect(state.packetEdgeIds).toHaveLength(0)
@@ -733,7 +687,6 @@ describe('FlowCanvas', () => {
     expect(expected.edgeIds.size).toBeGreaterThan(0)
     expect(hoverPacketEdgeIds().sort()).toEqual([...expected.edgeIds].sort())
     expectHoverPacketsOn(hoverPacketEdgeIds())
-    // With no active stage there are neither playback streams nor marches.
     expect(document.querySelectorAll('.flow-packets [data-mode="playback"]')).toHaveLength(0)
     expect(document.querySelectorAll('.flow-edge-active')).toHaveLength(0)
   })
@@ -744,23 +697,17 @@ describe('FlowCanvas', () => {
     const flowable = graph.edges.filter(
       (edge) => state.edges[edge.id] === 'completed' || state.edges[edge.id] === 'active',
     )
-    // The whole executed pipeline is alive, not just the active stage.
     expect(flowable.length).toBeGreaterThan(state.packetEdgeIds.length)
     expect(document.querySelectorAll('.flow-packets .flow-packet-dot').length).toBe(
       flowable.length * 3,
     )
-    // Packets are CSS-driven HTML dots now, not SMIL SVG motion.
     expect(document.querySelectorAll('animateMotion')).toHaveLength(0)
-    // Marching dashes remain tied to the simulator's active stage.
     expect(document.querySelectorAll('.flow-edge-active').length).toBe(
       state.packetEdgeIds.length,
     )
   })
 
   it('moves packets with compositor transform keyframes instead of offset-distance', () => {
-    // jsdom has no Web Animations API. Stub it to prove the fast path: each
-    // dot gets transform keyframes sampled from its own wire, the CSS
-    // offset-distance fallback is switched off, and unmount cancels them.
     const cancelled: string[] = []
     const animate = vi.fn((_frames: Keyframe[], _options: KeyframeAnimationOptions) => ({
       cancel: () => cancelled.push('dot'),
@@ -779,16 +726,13 @@ describe('FlowCanvas', () => {
         const frames = animate.mock.calls[index]![0]
         const options = animate.mock.calls[index]![1]
         expect(frames.length).toBeGreaterThan(8)
-        // First and last frame sit on the wire's own endpoints.
         const first = pathNumbers(String(frames[0]!.transform))
         const last = pathNumbers(String(frames[frames.length - 1]!.transform))
         expect(first.slice(0, 2)).toEqual(wire.slice(0, 2))
         expect(last.slice(0, 2)).toEqual(wire.slice(-2))
-        // Linear timing and an infinite, phase-shifted loop.
         expect(options.iterations).toBe(Infinity)
         expect(options.delay ?? 0).toBeLessThanOrEqual(0)
         expect(options.duration).toBeGreaterThan(0)
-        // The offset-path animation must not also run and double the motion.
         expect(dot.style.animationName).toBe('none')
       }
       act(() => cleanup())
@@ -800,9 +744,6 @@ describe('FlowCanvas', () => {
   })
 
   it('keeps pending connections visible but still until playback reaches them', () => {
-    // FROM and JOIN have produced data, so both endpoints of the wire into
-    // the not-yet-run SELECT exist. It must render as a connection without
-    // animating ahead of the simulator.
     const state = deriveFlowState(joinGraph, new Set(['FROM', 'JOIN']), null, false)
     renderGraph(joinGraph, state)
     const pending = joinGraph.edges.filter((edge) => state.edges[edge.id] === 'pending')
@@ -814,7 +755,6 @@ describe('FlowCanvas', () => {
         document.querySelector(`.flow-packets [data-edge-id="${edge.id}"]`),
       ).toBeNull()
     }
-    // Completed connections still animate in the same render.
     const flowable = joinGraph.edges.filter(
       (edge) => state.edges[edge.id] === 'completed' || state.edges[edge.id] === 'active',
     )
@@ -822,7 +762,6 @@ describe('FlowCanvas', () => {
     expect(document.querySelectorAll('.flow-packets .flow-packet-dot').length).toBe(
       flowable.length * 3,
     )
-    // Packets are CSS-driven HTML dots now, not SMIL SVG motion.
     expect(document.querySelectorAll('animateMotion')).toHaveLength(0)
   })
 
@@ -846,9 +785,6 @@ describe('FlowCanvas', () => {
   })
 
   it('keeps pending JOIN inputs visible with directional arrowheads', () => {
-    // Both source tables are visible from the start, so JOIN inputs exist
-    // before the JOIN stage runs — exactly when the old faint hairline
-    // made the graph look disconnected.
     const state = deriveFlowState(joinGraph, new Set(), null, false)
     renderGraph(joinGraph, state)
     const inputs = joinGraph.edges.filter((edge) => edge.to === 'op-JOIN')
@@ -886,7 +822,6 @@ describe('FlowCanvas', () => {
     const world = svg.parentElement!
     const packetLayer = world.querySelector('.flow-packets')
     expect(packetLayer).not.toBeNull()
-    // DOM paint order: wires (SVG), then packet streams, then node surfaces.
     const layers = [...world.children]
     const packetIndex = layers.indexOf(packetLayer as Element)
     const svgIndex = layers.indexOf(svg)
@@ -944,9 +879,7 @@ describe('FlowCanvas', () => {
     fireEvent.click(within(dataNode).getByRole('button', { name: 'Expand preview' }))
     const after = path.getAttribute('d')
     expect(after).not.toBe(before)
-    // The wire still starts on the data node's (now taller) bottom socket.
     expect(Number.parseFloat(dataNode.style.height)).toBeGreaterThan(initialHeight)
-    // The node below moves down so the expanded preview never overlaps it.
     expect(Number.parseFloat(selectNode.style.top)).toBeGreaterThan(initialSelectTop)
   })
 
@@ -963,15 +896,10 @@ describe('FlowCanvas', () => {
 
     fireEvent.click(within(branch).getByRole('button', { name: 'Expand preview' }))
 
-    // Every removed row is shown, and the node is tall enough to fit the
-    // preview table's chrome plus all of them (the collapsed node showed
-    // only a hint).
     expect(branch.querySelectorAll('tbody tr')).toHaveLength(4)
     const expandedHeight = Number.parseFloat(branch.style.height)
     expect(expandedHeight).toBe(branchNode.expandedHeight)
     expect(expandedHeight).toBeGreaterThanOrEqual(branchNode.height + 19 + 4 * 17)
-    // The branch lives in the side column, so growing it must not move the
-    // main pipeline.
     expect(Number.parseFloat(selectNode.style.top)).toBe(initialSelectTop)
     expect(onSelectNode).not.toHaveBeenCalled()
   })
@@ -989,18 +917,15 @@ describe('FlowCanvas', () => {
     fireEvent.pointerUp(canvas, { pointerId: 1 })
     expect(canvas.className).not.toContain('flow-canvas-panning')
 
-    // A drag that starts on a node moves it and never selects it.
     const before = surface.style.transform
     const where = screen.getByRole('button', { name: /Operation WHERE/ })
     fireEvent.pointerDown(where, { button: 0, pointerId: 2, clientX: 10, clientY: 10 })
     fireEvent.pointerMove(canvas, { pointerId: 2, clientX: 80, clientY: 80 })
     fireEvent.pointerUp(canvas, { pointerId: 2 })
     expect(surface.style.transform).toBe(before)
-    // The compatibility click that follows the drag is swallowed.
     fireEvent.click(where)
     expect(onSelectNode).not.toHaveBeenCalled()
 
-    // A fresh press still inspects the node.
     fireEvent.pointerDown(where, { button: 0, pointerId: 3, clientX: 10, clientY: 10 })
     fireEvent.pointerUp(canvas, { pointerId: 3 })
     fireEvent.click(where)
@@ -1015,8 +940,6 @@ describe('FlowCanvas', () => {
 
     fireEvent.wheel(canvas, { deltaY: -100, clientX: 120, clientY: 90 })
     expect(screen.getByText('120%')).toBeTruthy()
-    // Anchored zoom keeps the point under the cursor fixed: the surface
-    // shifts so the graph point at (120, 90) stays put after scaling.
     expect(surface.style.transform).toContain('translate(-24px, -18px)')
     expect(surface.style.transform).toContain('scale(1.2)')
 
@@ -1061,9 +984,6 @@ describe('FlowCanvas', () => {
     expect(surface.style.transform).toContain('translate(40px, 20px)')
 
     fireEvent.wheel(canvas, { deltaY: -100, clientX: 200, clientY: 150 })
-    // graphX = (200 - 40) = 160, graphY = (150 - 20) = 130 at scale 1;
-    // after scale 1.2 the translation is 200 - 160 * 1.2 = 8 and
-    // 150 - 130 * 1.2 = -6, keeping the same graph point anchored.
     expect(surface.style.transform).toContain('translate(8px, -6px)')
     expect(surface.style.transform).toContain('scale(1.2)')
   })
@@ -1107,8 +1027,6 @@ describe('FlowCanvas', () => {
     renderCanvas()
     const canvas = screen.getByRole('application')
     const where = screen.getByRole('button', { name: /Operation WHERE/ })
-    // The surface is scaled, so a screen-space drag must be converted into
-    // graph space; 120 screen px at 120% zoom is 100 graph px.
     fireEvent.wheel(canvas, { deltaY: -100, clientX: 120, clientY: 90 })
     expect(screen.getByText('120%')).toBeTruthy()
     const beforeLeft = Number.parseFloat(where.style.left)
@@ -1135,7 +1053,6 @@ describe('FlowCanvas', () => {
     fireEvent.pointerMove(canvas, { pointerId: 901, clientX: -470, clientY: 10 })
     fireEvent.pointerUp(canvas, { pointerId: 901 })
 
-    // 480 screen px at 120% zoom is 400 graph px to the left of the origin.
     expect(Number.parseFloat(source.style.left)).toBeCloseTo(-400, 5)
     expect(document.getElementById(`edge-path-${outgoing.id}`)!.getAttribute('d')).toMatch(/^M -/)
     const svg = canvas.querySelector('svg')!
@@ -1143,7 +1060,6 @@ describe('FlowCanvas', () => {
     expect(svg.classList.contains('pointer-events-none')).toBe(true)
     expect(onSelectNode).not.toHaveBeenCalled()
 
-    // Dragging still does not select; a subsequent deliberate click does.
     fireEvent.pointerDown(source, { button: 0, pointerId: 902, clientX: 10, clientY: 10 })
     fireEvent.pointerUp(canvas, { pointerId: 902 })
     fireEvent.click(source)
@@ -1186,14 +1102,11 @@ describe('FlowCanvas', () => {
 
     expect(Number.parseFloat(where.style.left)).toBeCloseTo(beforeLeft + 60, 5)
     expect(Number.parseFloat(where.style.top)).toBeCloseTo(beforeTop + 40, 5)
-    // The camera itself never moved, and the wire still follows the node.
     expect(surface.style.transform).toBe(beforeTransform)
     expect(document.getElementById(`edge-path-${outgoing.id}`)!.getAttribute('d')).not.toBe(
       beforePath,
     )
 
-    // The click that follows the drag is swallowed; a fresh press still
-    // inspects the node.
     fireEvent.click(where)
     expect(onSelectNode).not.toHaveBeenCalled()
     fireEvent.pointerDown(where, { button: 0, pointerId: 32, clientX: 10, clientY: 10 })
@@ -1206,10 +1119,7 @@ describe('FlowCanvas', () => {
     renderCanvas()
     const canvas = screen.getByRole('application')
     const where = screen.getByRole('button', { name: /Operation WHERE/ })
-    // Scoped user-select rule on draggable nodes, not a global reset.
     expect(where.className).toContain('select-none')
-    // The pointerdown that starts a node drag is default-prevented so the
-    // browser never begins a text selection or drag.
     expect(
       fireEvent.pointerDown(where, { button: 0, pointerId: 61, clientX: 10, clientY: 10 }),
     ).toBe(false)
@@ -1258,13 +1168,9 @@ describe('FlowCanvas', () => {
     fireEvent.pointerMove(canvas, { pointerId: 81, clientX: 10, clientY: 10 + dropY })
     fireEvent.pointerUp(canvas, { pointerId: 81 })
 
-    // The manually chosen position survives the layout pass.
     expect(Number.parseFloat(where.style.top)).toBeCloseTo(selectBase.y, 5)
-    // The overlapped stage moved out of the way and the whole visible
-    // graph is now overlap-free at the required spacing.
     expect(Number.parseFloat(selectNode.style.top)).toBeGreaterThan(selectBase.y)
     expectSettled(renderedBoxes())
-    // Unrelated source and the wired connection are handled correctly.
     expect(Number.parseFloat(source.style.top)).toBe(sourceTop)
     expect(document.getElementById(`edge-path-${outgoing.id}`)!.getAttribute('d')).not.toBe(
       beforePath,
@@ -1301,12 +1207,10 @@ describe('FlowCanvas', () => {
       expect(path.parentElement?.getAttribute('data-selected-path')).toBe('true')
     }
 
-    // Outgoing connections do not feed the selected node and stay dimmed.
     const outgoing = groupGraph.edges.find((edge) => edge.from === 'op-HAVING')!
     expect(readPath(outgoing.id).parentElement?.getAttribute('data-selected-path')).toBeNull()
     expect(Number(readPath(outgoing.id).getAttribute('opacity'))).toBeLessThan(0.3)
 
-    // Upstream nodes get a subtle rim; the destination is the prominent one.
     expect(
       screen.getByRole('button', { name: /Operation WHERE/ }).getAttribute('data-upstream'),
     ).toBe('true')
@@ -1314,7 +1218,6 @@ describe('FlowCanvas', () => {
     expect(having.getAttribute('data-selected')).toBe('true')
     expect(having.getAttribute('data-upstream')).toBeNull()
 
-    // Exactly one animated stream per traced edge, bound to its real path.
     const groups = [
       ...document.querySelectorAll('.flow-packets [data-mode="selection"]'),
     ]
@@ -1361,7 +1264,6 @@ describe('FlowCanvas', () => {
       expect(readPath(edge.id).parentElement?.getAttribute('data-selected-path')).toBe('true')
     }
 
-    // Rejected and group fan-outs are not part of the final-result path.
     const sideEdges = groupGraph.edges.filter(
       (edge) => edge.kind === 'rejected' || edge.kind === 'group-member',
     )
@@ -1383,11 +1285,9 @@ describe('FlowCanvas', () => {
     const rejected = graph.edges.find((edge) => edge.kind === 'rejected')!
     const path = readPath(rejected.id)
     expect(path.parentElement?.getAttribute('data-selected-path')).toBe('true')
-    // Branch semantics survive the trace: still dashed, now selection-coloured.
     expect(path.getAttribute('stroke-dasharray')).toBe('5 4')
     expect(path.getAttribute('marker-end')).toBe('url(#flow-arrow-selected)')
 
-    // The accepted route does not lead to the rejected records.
     const accepted = graph.edges.find(
       (edge) => edge.from === 'op-WHERE' && edge.kind === 'main',
     )!
@@ -1485,9 +1385,7 @@ describe('FlowCanvas', () => {
     const group = document.querySelector(
       `.flow-packets [data-edge-id="${incoming.id}"]`,
     )
-    // The packet stream follows the wire's new geometry immediately.
     expectPacketPath(group as Element)
-    // Topology did not change, so the upstream rim survives the drag.
     expect(
       screen.getByRole('button', { name: /Source table employees/ }).getAttribute('data-upstream'),
     ).toBe('true')
@@ -1529,8 +1427,6 @@ describe('FlowCanvas', () => {
       document.querySelectorAll('.flow-packets [data-mode="playback"]'),
     ).toHaveLength(state.packetEdgeIds.length)
 
-    // Selecting the active operation overlaps playback; the shared edge
-    // must render one stream, owned by the selection trace.
     rerender(ui('op-SELECT'))
     const selected = traceUpstreamPath(graph, 'op-SELECT')
     const overlap = [...selected.edgeIds].filter((edgeId) =>
@@ -1546,8 +1442,6 @@ describe('FlowCanvas', () => {
       expect(groups).toHaveLength(1)
       expect(groups[0]?.getAttribute('data-mode')).toBe('selection')
       expect(groups[0]?.querySelectorAll('.flow-packet-dot')).toHaveLength(3)
-      // The traced wire must not also carry the stage-coloured marching
-      // overlay: the selection stream owns direction and colour there.
       const tracedGroup = document.querySelector(
         `.flow-edge[data-selected-path="true"] path[id="edge-path-${edgeId}"]`,
       )?.parentElement
@@ -1556,7 +1450,6 @@ describe('FlowCanvas', () => {
         'var(--accent)',
       )
     }
-    // Live playback still marches along edges that are not on the trace.
     const playbackOnly = state.packetEdgeIds.filter((edgeId) => !selected.edgeIds.has(edgeId))
     expect(document.querySelectorAll('.flow-edge-active')).toHaveLength(playbackOnly.length)
     expect(document.querySelectorAll('[data-selected-path="true"] .flow-edge-active')).toHaveLength(0)
@@ -1578,8 +1471,6 @@ describe('FlowCanvas', () => {
     const canvas = screen.getByRole('application')
     const where = screen.getByRole('button', { name: /Operation WHERE/ })
     fireEvent.pointerDown(where, { button: 0, pointerId: 212, clientX: 10, clientY: 10 })
-    // No `click` is fired: in a real browser the container's pointer capture
-    // retargets it away from the node, so selection cannot depend on onClick.
     fireEvent.pointerUp(canvas, { pointerId: 212 })
     expect(onSelectNode).toHaveBeenCalledTimes(1)
     expect(onSelectNode.mock.calls[0]?.[0]?.id).toBe('op-WHERE')
@@ -1908,8 +1799,6 @@ describe('viewport navigation', () => {
   it('keeps the anchored graph point stationary when zooming near an edge', () => {
     renderCanvas()
     const canvas = screen.getByRole('application')
-    // jsdom reports a zero-sized container rect, so client coordinates are
-    // canvas coordinates and the graph point under the pointer is (x, y).
     for (const anchor of [
       { clientX: 2, clientY: 3 },
       { clientX: 780, clientY: 620 },

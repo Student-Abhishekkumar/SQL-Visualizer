@@ -16,7 +16,6 @@ const FOCUSABLE_SELECTOR = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(',')
 
-/** A stand-in for the real Navbar toggle so focus restoration has a target. */
 function Harness() {
   const toggleSidebar = useUIStore((state) => state.toggleSidebar)
   return (

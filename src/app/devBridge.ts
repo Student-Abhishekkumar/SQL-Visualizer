@@ -6,11 +6,6 @@ import { useVisualizationStore } from '../store/visualizationStore'
 import { getLiveDatabase } from '../services/database/databaseManager'
 import type { DatabaseTemplateId } from '../types/database'
 
-/**
- * Development-only automation bridge (import.meta.env.DEV).
- * Lets test scripts and Stage 2 tooling drive the app without DOM
- * gymnastics. Tree-shaken out of production builds.
- */
 export function installDevBridge(): void {
   ;(window as unknown as Record<string, unknown>).__sqlviz = {
     setEditor: (sql: string) => useEditorStore.getState().loadQuery(sql),
@@ -45,20 +40,11 @@ export function installDevBridge(): void {
       useDatabaseStore.getState().duplicateDatabase(id, name),
     deleteDatabase: (id: string) => useDatabaseStore.getState().deleteDatabase(id),
     getSchema: () => useDatabaseStore.getState().schema,
-    /**
-     * Read-only positional query against the live database. Browser QA uses
-     * it to prove that an isolated preview left the real database untouched.
-     */
     query: (sql: string) => {
       const db = getLiveDatabase()
       if (db === null) return null
       return db.queryAll(sql)
     },
-    /**
-     * Compact, serializable snapshot of the visualization state.
-     * Browser QA uses it to assert that the Canvas belongs to the query it
-     * just visualized, without depending on DOM heuristics.
-     */
     getTrace: () => {
       const state = useVisualizationStore.getState()
       const trace = state.trace

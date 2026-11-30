@@ -25,17 +25,6 @@ import type { RowRole, VisualizedStage } from '../../../types/visualization'
 import { nodeDisplayHeight, socketOffset } from '../../../services/visualization/flowGeometry'
 import { nodeAccentKey } from './nodeAccent'
 
-/**
- * Renders one flow-graph node as a compact Blender-inspired module:
- * tinted title bar, real data body, circular sockets on the exact
- * geometric ports used by the wire router, and a tiny status orb.
- *
- * Every displayed value comes from real snapshots / source-table
- * metadata — previews are genuine rows. Nodes remain keyboard-accessible
- * (role="button" + Enter/Space) so the preview expand control can be a
- * real nested <button>.
- */
-
 const ROLE_CELL_CLASSES: Record<RowRole, string> = {
   unchanged: '',
   accepted: 'text-success',
@@ -44,7 +33,6 @@ const ROLE_CELL_CLASSES: Record<RowRole, string> = {
   selected: 'text-accent font-medium',
   skipped: 'text-text-muted line-through opacity-70',
   grouped: 'text-purple',
-  // DML preview roles.
   inserted: 'text-success',
   changed: 'text-warning font-medium',
   deleted: 'text-danger line-through opacity-70',
@@ -96,7 +84,6 @@ const STAGE_ICONS: Partial<Record<VisualizedStage, typeof Filter>> = {
 const PREVIEW_ROWS = 3
 const EXPANDED_ROWS = 10
 
-/** Compact value display; NULL is always visually distinct. */
 function Value({ value }: { value: unknown }) {
   if (value === null || value === undefined) {
     return <span className="italic text-text-muted/80">NULL</span>
@@ -115,7 +102,6 @@ function MiniPreview({
   rows: { id: string; values: unknown[] }[]
   roles?: Record<string, RowRole>
   limit: number
-  /** What an empty preview means at this node, e.g. "no rows returned". */
   emptyLabel?: string
 }) {
   const preview = rows.slice(0, limit)
@@ -136,8 +122,6 @@ function MiniPreview({
     )
   }
   return (
-    // The full column list stays reachable even when the preview only fits
-    // the first four columns, and long values are readable on hover.
     <div className="flow-preview" title={`${summary}${columns.length > 0 ? ` · ${columns.join(', ')}` : ''}`}>
       <table className="w-full table-fixed border-collapse text-left">
         <thead>
@@ -210,7 +194,6 @@ function ExpandButton({ expanded, onClick }: { expanded: boolean; onClick: () =>
         onClick()
       }}
       onKeyDown={(event) => {
-        // Keep Space/Enter on the preview control from also selecting the node.
         if (event.key === 'Enter' || event.key === ' ') event.stopPropagation()
       }}
       className="flow-icon-button focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
@@ -305,7 +288,6 @@ function SocketView({
   )
 }
 
-/** Wrapper giving every node the same interaction, ports and positioning. */
 function NodeFrame({
   node,
   status,
@@ -324,16 +306,11 @@ function NodeFrame({
   node: FlowGraphNode
   status: FlowElementStatus
   selected: boolean
-  /** True when this node is the hovered upstream-trace destination. */
   hovered: boolean
-  /** True when this node feeds the active trace destination. */
   upstream: boolean
   expanded: boolean
-  /** True while this node is under an active pointer drag. */
   dragging: boolean
-  /** Live horizontal offset applied while the user drags the node. */
   offsetX: number
-  /** Live vertical offset applied when a neighbouring preview expands. */
   offsetY: number
   ariaLabel: string
   onSelect: (node: FlowGraphNode) => void
@@ -362,8 +339,6 @@ function NodeFrame({
       data-dragging={dragging ? 'true' : undefined}
       data-unsupported={node.unsupported === true ? 'true' : undefined}
       onClick={(event) => {
-        // A double-click is still one inspection action, never a select
-        // followed by an accidental deselect.
         if (event.detail > 1) return
         onSelect(node)
       }}
@@ -411,19 +386,13 @@ interface FlowNodeViewProps {
   node: FlowGraphNode
   status: FlowElementStatus
   selected: boolean
-  /** True when this node is the hovered upstream-trace destination. */
   hovered?: boolean
-  /** True when this node feeds the active trace destination. */
   upstream?: boolean
   expanded: boolean
-  /** True while this node is being dragged by the pointer. */
   dragging?: boolean
-  /** Horizontal offset applied while the user drags this node. */
   offsetX?: number
-  /** Vertical offset applied when an earlier preview pushes this node down. */
   offsetY?: number
   onSelect: (node: FlowGraphNode) => void
-  /** Emphasize the wires connected to this node while hovered. */
   onHover?: (nodeId: string | null) => void
   onToggleExpand: (nodeId: string) => void
 }
@@ -720,7 +689,6 @@ export const FlowNodeView = memo(function FlowNodeView({
     )
   }
 
-  // final
   const finished = status === 'completed'
   const rows = node.rows ?? []
   const expandable = finished && rows.length > PREVIEW_ROWS

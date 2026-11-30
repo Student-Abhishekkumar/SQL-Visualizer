@@ -1,14 +1,3 @@
-/**
- * Cinematic loading canvas — composition model.
- *
- * The application loader is a large-scale, living version of the real
- * data-flow Canvas: the same operation accents (`--node-*`), the same
- * node-card anatomy (rail, tinted header, badge, meta, column chips,
- * preview rows, status orb, sockets) and the same curved, arrow-marked
- * wires. Geometry lives here so it is deterministic and testable, while
- * the component only renders and CSS only animates.
- */
-
 export type LoaderAccent =
   | 'source'
   | 'join'
@@ -32,9 +21,7 @@ export interface LoaderNode {
   meta?: string
   chips?: string[]
   preview?: string[][]
-  /** Seconds after mount before the node emerges. */
   delay: number
-  /** Seconds after mount before its status orb completes. */
   doneDelay: number
   dashed?: boolean
   focal?: boolean
@@ -51,9 +38,7 @@ export interface LoaderEdge {
   accent: LoaderAccent
   label?: string
   dashed?: boolean
-  /** Seconds after mount before the wire draws. */
   delay: number
-  /** Draw duration in seconds. */
   duration: number
 }
 
@@ -200,27 +185,17 @@ const PORTRAIT_BOXES: Record<string, Box> = {
 }
 
 const SHORT_BOXES: Record<string, Box> = {
-  // Portrait phone composition. Four cards, generous and readable, with a
-  // deliberate 178px brand pocket between WHERE and GROUP BY so the centred
-  // wordmark never sits on top of a card.
   employees: { x: 30, y: 10, w: 370, h: 175 },
   where: { x: 30, y: 195, w: 370, h: 112 },
   group: { x: 30, y: 485, w: 370, h: 112 },
   final: { x: 30, y: 605, w: 370, h: 175 },
 }
 
-/**
- * Phone-only content enrichment. The short composition has room for the
- * column chips that make the operation cards feel like real Canvas nodes
- * instead of mostly-empty rectangles.
- */
 const SHORT_CONTENT_OVERRIDES: Record<string, Partial<NodeContent>> = {
   where: { chips: ['department_id', 'salary'] },
   group: { chips: ['department'] },
 }
 
-/** Wide, low composition for phones held in landscape. The brand sits above
- *  the flow instead of on top of it, so the four cards stay readable. */
 const LANDSCAPE_BOXES: Record<string, Box> = {
   employees: { x: 20, y: 170, w: 240, h: 210 },
   where: { x: 300, y: 200, w: 220, h: 160 },
@@ -229,7 +204,6 @@ const LANDSCAPE_BOXES: Record<string, Box> = {
 }
 
 const LANDSCAPE_CONTENT_OVERRIDES: Record<string, Partial<NodeContent>> = {
-  // Compact labels keep the narrow landscape headers from ellipsizing.
   where: { chips: ['department_id', 'salary'], badge: '> 60k' },
   group: { chips: ['department'], badge: 'dept' },
 }
@@ -294,7 +268,6 @@ function controlPoint(node: Box, side: Side, distance: number) {
   }
 }
 
-/** Cubic Bézier midpoint (t = 0.5). */
 function midpoint(
   sx: number,
   sy: number,
@@ -311,7 +284,6 @@ function midpoint(
   }
 }
 
-/** Derives which sides two nodes connect on from their relative positions. */
 function sidesFor(from: Box, to: Box): { source: Side; target: Side } {
   const dx = to.x + to.w / 2 - (from.x + from.w / 2)
   const dy = to.y + to.h / 2 - (from.y + from.h / 2)
@@ -340,19 +312,11 @@ export function buildEdgeGeometry(from: Box, to: Box): EdgeGeometry {
 
 export function pickLoaderMode(width: number, height: number): LoaderMode {
   if (width >= 1000) return 'desktop'
-  // Landscape phones need a wide, low composition rather than a shrunken one.
   if (width > height * 1.15 && height < 640) return 'landscape'
   if (width >= 600 && height >= 620) return 'portrait'
-  // Very short portrait screens keep the composition legible with fewer nodes.
   return 'short'
 }
 
-/**
- * The website entrance uses the compact composition on portrait tablets too.
- * The short graph reserves a pocket for the centred wordmark; the six-node
- * portrait graph fills that space with cards, so the brand would sit on top
- * of them. The application loader has no wordmark and keeps the full graph.
- */
 export function pickEntranceMode(width: number, height: number): LoaderMode {
   const mode = pickLoaderMode(width, height)
   return mode === 'portrait' ? 'short' : mode

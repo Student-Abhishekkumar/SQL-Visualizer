@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { interpretQuery, interpretStatement, type SubqueryExpr } from './astInterpreter'
 
-/**
- * AST interpretation tests — run against the real node-sql-parser AST
- * for the SQLite dialect (no mocked parser output).
- */
-
 describe('interpretStatement — SELECT basics', () => {
   it('interprets SELECT * with table and no clauses', () => {
     const result = interpretStatement('SELECT * FROM employees')
@@ -207,7 +202,6 @@ describe('interpretStatement — unsupported constructs', () => {
     const result = interpretStatement(
       'SELECT ABS(salary) FROM employees',
     )
-    // ABS is not in the aggregate set — a plain function call.
     expect(result.unsupportedReasons.length).toBeGreaterThan(0)
   })
 

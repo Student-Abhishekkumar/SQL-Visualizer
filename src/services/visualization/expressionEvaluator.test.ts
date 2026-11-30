@@ -10,14 +10,12 @@ import {
   type RowContext,
 } from './expressionEvaluator'
 
-/** Build an expression through the real interpreter from a raw parser AST. */
 function expr(raw: unknown) {
   const parsed = interpretExpression(raw)
   if (parsed === null) throw new Error(`interpretExpression returned null for ${JSON.stringify(raw)}`)
   return parsed
 }
 
-/** Raw parser node shapes (what interpretExpression consumes). */
 const lit = (value: number) => ({ type: 'number', value })
 const str = (value: string) => ({ type: 'single_quote_string', value })
 const nullNode = { type: 'null', value: null }
@@ -191,9 +189,6 @@ describe('evaluateExpression — arithmetic', () => {
 
   it('performs SQLite integer division for integer operands', () => {
     expect(evaluateExpression(expr(cmp('/', lit(7), lit(2))), ctxOf([], []))).toBe(3)
-    // NOTE: the parser normalizes the literal 7.0 to the number 7, so a
-    // REAL literal is indistinguishable at this layer; a non-integer
-    // operand still produces float division.
     expect(evaluateExpression(expr(cmp('/', lit(7.5), lit(2))), ctxOf([], []))).toBe(3.75)
   })
 
@@ -222,7 +217,6 @@ describe('evaluateExpression — aggregates', () => {
 })
 
 describe('evaluateAggregate — group semantics', () => {
-  /** Rows of one group: salary column with some NULLs. */
   const salaries = (values: unknown[]): RowContext[] =>
     values.map((value) => ctxOf(['salary'], [value]))
 

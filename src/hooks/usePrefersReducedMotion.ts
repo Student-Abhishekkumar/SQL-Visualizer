@@ -1,10 +1,5 @@
 import { useEffect, useState } from 'react'
 
-/**
- * Tracks `prefers-reduced-motion` and updates live. The application loader
- * uses it to skip the cinematic exit push entirely for users who prefer
- * reduced motion (the canvas is already shown in its static form).
- */
 export function usePrefersReducedMotion(): boolean {
   const [reduced, setReduced] = useState(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return false

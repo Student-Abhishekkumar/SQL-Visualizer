@@ -9,12 +9,6 @@ import {
 
 const ALL_THEMES = [...CLASSIC_THEMES, ...VISUAL_THEMES]
 
-/**
- * Landing-page theme rail. A real radiogroup wired to the shared UI store,
- * so a choice made here carries straight into the workspace. Selecting a
- * theme restyles the entire homepage live — the most honest possible
- * preview of each palette.
- */
 export function ThemeRail() {
   const theme = useUIStore((state) => state.theme)
   const setTheme = useUIStore((state) => state.setTheme)

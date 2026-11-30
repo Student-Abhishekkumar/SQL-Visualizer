@@ -1,13 +1,3 @@
-/*
-  Website entrance — a three-second cinematic "living query network" that
-  plays once before the homepage.
-
-  It reuses the Canvas design language (.cl-node cards, sockets, Bézier wires,
-  node accents) but owns its composition: a layered network arranged around a
-  reserved brand band, so the wordmark is never covered by a card. This is
-  deliberately NOT the application loader (see .canvas-loader in index.css).
-*/
-
 .website-entrance {
   position: fixed;
   inset: 0;
@@ -18,13 +8,7 @@
   overflow: hidden;
   isolation: isolate;
   color: var(--text-primary);
-  background:
-    radial-gradient(
-      120% 90% at 50% 0%,
-      color-mix(in srgb, var(--accent) 9%, transparent),
-      transparent 62%
-    ),
-    var(--bg);
+  background: var(--home-stage-bg);
   overscroll-behavior: contain;
   touch-action: none;
   opacity: 1;
@@ -34,7 +18,6 @@
   pointer-events: none;
 }
 
-/* Pause all entrance animation work while the page is hidden. */
 .website-entrance[data-paused='true'],
 .website-entrance[data-paused='true'] * {
   animation-play-state: paused !important;
@@ -45,7 +28,6 @@
   left: 50%;
 }
 
-/* A faster, tighter camera than the app loader (1.4s vs 3s). */
 .website-entrance .cl-lens {
   animation: entrance-lens 1.4s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
@@ -62,32 +44,49 @@
   opacity: 0.75;
 }
 
-/* Two soft pools of light give the flat grid midground depth. */
 .en-depth {
   position: absolute;
   width: 62vmax;
   height: 62vmax;
   border-radius: 50%;
   filter: blur(4px);
-  opacity: 0.5;
+  opacity: 0.42;
   pointer-events: none;
 }
 .en-depth--a {
-  top: -28vmax;
-  left: -18vmax;
-  background: radial-gradient(circle, color-mix(in srgb, var(--violet) 16%, transparent), transparent 62%);
+  top: auto;
+  right: -22vmax;
+  bottom: -32vmax;
+  left: auto;
+  background: radial-gradient(circle, color-mix(in srgb, var(--violet) 14%, transparent), transparent 62%);
 }
 .en-depth--b {
-  right: -24vmax;
-  bottom: -30vmax;
-  background: radial-gradient(circle, color-mix(in srgb, var(--cyan) 14%, transparent), transparent 64%);
+  top: auto;
+  right: auto;
+  bottom: -36vmax;
+  left: 50%;
+  transform: translateX(-50%);
+  background: radial-gradient(circle, color-mix(in srgb, var(--cyan) 11%, transparent), transparent 64%);
 }
 
-/* ---------------------------------------------------------------- */
-/* Network layers                                                    */
-/* ---------------------------------------------------------------- */
+.website-entrance .cl-glow {
+  top: -8%;
+  left: 50%;
+  width: var(--home-stage-lumen-width);
+  height: 122%;
+  transform: translateX(-50%) scaleX(var(--home-stage-lumen-scale));
+  background: var(--home-stage-lumen-gradient);
+  -webkit-mask-image: radial-gradient(58% 78% at 50% 46%, #000 0%, transparent 82%);
+  mask-image: radial-gradient(58% 78% at 50% 46%, #000 0%, transparent 82%);
+  filter: blur(34px) saturate(1.15);
+  opacity: var(--home-stage-lumen-opacity);
+  animation: none;
+}
 
-/* Small labelled relationship nodes (indexes, schema, rows, plan …). */
+.website-entrance .cl-vignette {
+  background: radial-gradient(ellipse at center, transparent 52%, var(--home-vignette) 100%);
+}
+
 .en-pill {
   position: absolute;
   z-index: 2;
@@ -132,7 +131,6 @@
   text-overflow: ellipsis;
 }
 
-/* Periheral connection points: the far layer of the network. */
 .en-dot {
   position: absolute;
   z-index: 1;
@@ -152,7 +150,6 @@
     0 0 14px color-mix(in srgb, var(--node-final) 55%, transparent);
 }
 
-/* Bridge + peripheral wires: quieter than the query pipeline. */
 .en-edge {
   color: color-mix(in srgb, var(--text-muted) 70%, transparent);
 }
@@ -189,7 +186,6 @@
   opacity: 0;
 }
 
-/* Travelling data signal: a light packet on a wire. */
 .en-signal {
   position: absolute;
   top: 0;
@@ -240,10 +236,6 @@
     0 0 6px 1px color-mix(in srgb, var(--node-having) 70%, transparent),
     0 0 14px 3px color-mix(in srgb, var(--node-having) 32%, transparent);
 }
-
-/* ---------------------------------------------------------------- */
-/* Foreground brand                                                  */
-/* ---------------------------------------------------------------- */
 
 .entrance-brand {
   position: absolute;
@@ -314,9 +306,6 @@
   animation: en-brand-sub 0.7s ease both 1.82s;
 }
 
-/* ---------------------------------------------------------------- */
-/* Per-mode brand tuning (the band itself is reserved in the model)  */
-/* ---------------------------------------------------------------- */
 .website-entrance[data-mode='phone'] .entrance-brand {
   gap: 0.4rem;
 }
@@ -325,8 +314,6 @@
   height: 38px;
   border-radius: 11px;
 }
-/* One strong line on phones: two stacked lines start colliding with the
-   query cards on a 320px viewport. */
 .website-entrance[data-mode='phone'] .entrance-brand__name {
   font-size: clamp(1.35rem, 7vw, 2rem);
   letter-spacing: -0.03em;
@@ -362,9 +349,6 @@
   font-size: 0.58rem;
 }
 
-/* ---------------------------------------------------------------- */
-/* Keyframes                                                         */
-/* ---------------------------------------------------------------- */
 @keyframes entrance-lens {
   from {
     transform: scale(1.12) rotate(-0.8deg) translateY(1.2%);
@@ -474,19 +458,11 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .website-entrance {
-    animation: entrance-exit 0.3s ease 2.7s forwards;
-  }
   .website-entrance[data-exiting='true'] {
     animation: entrance-exit 0.3s ease forwards;
   }
-  /* The wordmark clears a beat before the network does, so the handoff never
-     shows the entrance logo stacked on the homepage headline. */
   .website-entrance .entrance-brand {
     animation: brand-exit 0.24s ease 2.6s forwards;
-  }
-  .website-entrance[data-exiting='true'] .entrance-brand {
-    animation: brand-exit 0.24s ease forwards;
   }
 }
 
@@ -496,7 +472,6 @@
   }
 }
 
-/* Fewer signals on very small screens / low-power devices. */
 .website-entrance[data-lite='true'] .en-signal {
   display: none;
 }
@@ -506,8 +481,6 @@
   }
 }
 
-/* The gate skips the entrance for reduced motion; this removes any takeover
-   if the preference changes mid-sequence. */
 @media (prefers-reduced-motion: reduce) {
   .website-entrance {
     display: none;

@@ -20,75 +20,30 @@ import {
 } from '../application/visualization/playback'
 import { prepareVisualization } from '../application/visualization/prepareVisualization'
 
-// Existing tests and consumers import these from the store. The
-// implementation now lives in the pure playback module.
 export { PLAYBACK_SPEEDS, eventDurationMs, foldEvents }
 export type { PlaybackSpeed }
 
-/**
- * Playback controller (Stage 2, Milestone 5).
- *
- * Owns the playback position over a generated visualization trace and
- * folds events into a `VisualizationViewState` for the UI. The trace is
- * produced independently (services/visualization) and is immutable —
- * seeking never regenerates data, it only changes which events are
- * visible, so playback is fully deterministic in both directions.
- *
- * The controller must never touch the SQL execution path: loading a new
- * trace cancels any running timer, and stopping playback leaves
- * execution state untouched.
- */
-
 interface VisualizationState {
-  /** The immutable trace being played. Null when nothing is loaded. */
   trace: VisualizationTrace | null
-  /**
-   * Query block whose timeline playback currently follows. Null is the
-   * root query; a nested block id plays that block's own events.
-   */
   activeBlockId: QueryBlockId | null
-  /** Current playback position (index into the active block's events). */
   eventIndex: number
   playing: boolean
   speed: PlaybackSpeed
-  /** Folded view state for the current position. */
   viewState: VisualizationViewState
-  /** True when playback reached (or passed) the last event. */
   finished: boolean
-  /** Monotonic token that invalidates stale timer callbacks. */
   sessionId: number
 
-  /** Lifecycle of the last visualize request. */
   status: 'idle' | 'ready' | 'unsupported' | 'unavailable'
-  /** Why visualization is not available (unsupported query, no DB…). */
   unavailableReasons: string[]
-  /** Parity validation of the loaded trace against SQLite. */
   validation: ValidationResult | null
-  /** Row count SQLite actually returned (null when not executed). */
   actualRowCount: number | null
-  /** Database the loaded trace belongs to (null when nothing is loaded). */
   databaseId: string | null
 
-  /**
-   * Full pipeline: interpret → simulate → execute for real → validate →
-   * load for playback. Never touches the SQL execution state.
-   */
   visualize: (sql: string, statements: string[]) => void
 
-  /** Load a fresh trace and reset playback to the beginning. */
   loadTrace: (trace: VisualizationTrace) => void
-  /**
-   * Follow a nested query block's own timeline (null returns to the root
-   * query). Playback never mixes events from different blocks.
-   */
   setActiveBlock: (blockId: QueryBlockId | null) => void
-  /** Clear the current trace (e.g. when leaving visualization mode). */
   clear: () => void
-  /**
-   * Fully invalidate visualization state when the active database
-   * changes: a trace from another database must never be shown, and
-   * stale status/validation text must not linger.
-   */
   resetForDatabaseSwitch: () => void
 
   play: () => void
@@ -96,15 +51,11 @@ interface VisualizationState {
   restart: () => void
   next: () => void
   previous: () => void
-  /** Deterministic seek: backward and forward both just set the index. */
   seek: (eventIndex: number) => void
-  /** Jump to the STAGE_COMPLETED event of a given stage. */
   seekToStage: (stage: string) => void
-  /** Jump to the final event. */
   jumpToEnd: () => void
   setSpeed: (speed: PlaybackSpeed) => void
 
-  /** Internal: advance one event while playing. */
   tick: () => void
 }
 
@@ -277,7 +228,6 @@ export const useVisualizationStore = create<VisualizationState>()((set, get) => 
       return
     }
     if (state.eventIndex >= last) {
-      // Replay from the beginning when playing after finishing.
       set({
         eventIndex: 0,
         playing: true,
@@ -401,9 +351,6 @@ export const useVisualizationStore = create<VisualizationState>()((set, get) => 
   },
 }))
 
-// The database store clears traces on a database switch through a small
-// bridge so it does not have to import this lazily-loaded store (and with
-// it the whole visualization engine) at startup.
 registerVisualizationReset(() => {
   useVisualizationStore.getState().resetForDatabaseSwitch()
 })

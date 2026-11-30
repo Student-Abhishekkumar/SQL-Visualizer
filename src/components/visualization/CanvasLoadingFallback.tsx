@@ -1,11 +1,6 @@
 import { CanvasLoadingMark } from '../common/CanvasLoadingMark'
 import { Skeleton } from '../common/Skeleton'
 
-/**
- * Canvas-shaped placeholder shown while the lazy visualization bundle loads.
- * `.lazy-fade` prevents a flash for very fast loads. The compact canvas mark
- * in the header keeps the loading language consistent with the startup screen.
- */
 export function CanvasLoadingFallback() {
   return (
     <div className="lazy-fade flex h-full min-h-0 flex-col bg-surface">

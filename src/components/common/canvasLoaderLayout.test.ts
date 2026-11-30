@@ -60,7 +60,6 @@ describe('canvasLoaderLayout', () => {
       { x: 300, y: 120, w: 100, h: 60 },
     )
     expect(geometry.d).toMatch(/^M[\d.]+,[\d.]+ C/)
-    // The arrowhead sits on the target node's left socket.
     expect(geometry.arrow.x).toBe(300)
     expect(geometry.arrow.y).toBe(150)
   })

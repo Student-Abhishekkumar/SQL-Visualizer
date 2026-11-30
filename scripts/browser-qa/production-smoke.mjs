@@ -1,7 +1,3 @@
-/**
- * Production-build smoke test: no dev bridge, only real user actions.
- * Verifies the built bundle loads, renders, and produces a Canvas graph.
- */
 import { spawn } from 'node:child_process'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -31,7 +27,6 @@ if (process.env.QA_MANAGED_PREVIEW === '1') {
       const response = await fetch(URL)
       if (response.ok) break
     } catch {
-      /* starting */
     }
     await sleep(200)
   }
@@ -60,8 +55,6 @@ try {
   const bridgeAbsent = await page.evaluate(`typeof window.__sqlviz === 'undefined'`)
   check('dev bridge is tree-shaken from the production bundle', bridgeAbsent === true)
 
-  // The editor mounts before its container reports a size, so wait for the
-  // first painted line instead of trusting the wrapper's innerText.
   await page.waitFor(
     `(() => (document.querySelector('.monaco-editor .view-lines')?.textContent ?? '').includes('SELECT'))()`,
     { label: 'editor paints the default query', timeout: 30_000 },
@@ -124,7 +117,6 @@ try {
   try {
     page?.close()
   } catch {
-    /* ignore */
   }
   await browser.close()
   if (preview !== null) {
@@ -135,7 +127,6 @@ try {
         preview.kill('SIGKILL')
       }
     } catch {
-      /* ignore */
     }
   }
 }

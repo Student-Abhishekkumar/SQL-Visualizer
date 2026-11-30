@@ -61,7 +61,6 @@ describe('FloatingNodeInspector', () => {
 
     fireEvent.click(screen.getByRole('tab', { name: 'Output' }))
     expect(screen.getByRole('tab', { name: 'Output' })).toHaveAttribute('aria-selected', 'true')
-    // The real output row is rendered in the table.
     expect(screen.getByText('person 1')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('tab', { name: 'Details' }))
@@ -95,7 +94,6 @@ describe('FloatingNodeInspector', () => {
     const collapsed = screen.getByRole('dialog')
     expect(collapsed).toHaveAttribute('data-mode', 'collapsed')
     expect(collapsed).toHaveStyle({ height: '52px' })
-    // The header stays visible and usable while collapsed.
     expect(screen.getByTestId('node-inspector-header')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Expand node inspector' })).toBeInTheDocument()
 
@@ -161,8 +159,6 @@ describe('FloatingNodeInspector', () => {
     fireEvent.pointerMove(header, { pointerId: 3, clientX: 160, clientY: 140 })
     fireEvent.pointerUp(header, { pointerId: 3 })
 
-    // The full rectangle moves (so expanding restores the same size), while
-    // the visible collapsed bar keeps its header-only height.
     expect(onRectChange).toHaveBeenLastCalledWith({ x: 160, y: 140, width: 500, height: 400 })
     const collapsed = screen.getByRole('dialog')
     expect(collapsed).toHaveAttribute('data-mode', 'collapsed')
@@ -232,9 +228,6 @@ describe('FloatingNodeInspector', () => {
     fireEvent.pointerMove(header, { pointerId: 8, clientX: 5000, clientY: 5000 })
     fireEvent.pointerUp(header, { pointerId: 8 })
 
-    // 800 - 52: the collapsed box is clamped by its real header height,
-    // not by the saved 400px expanded height. The saved height is still
-    // committed separately so expansion restores 400px.
     expect(onRectChange).toHaveBeenLastCalledWith({ x: 500, y: 748, width: 500, height: 400 })
     const collapsed = screen.getByRole('dialog')
     expect(collapsed).toHaveStyle({ left: '500px', top: '748px', height: '52px' })
@@ -248,8 +241,6 @@ describe('FloatingNodeInspector', () => {
     const { container } = renderInspector()
     fireEvent.click(screen.getByRole('button', { name: 'Collapse node inspector' }))
     const dialog = screen.getByRole('dialog', { name: 'Node inspector' })
-    // The visible box is only the header: content and handles are gone
-    // from the DOM, so nothing below it can intercept pointer events.
     expect(dialog.children).toHaveLength(1)
     expect(dialog.firstElementChild).toBe(screen.getByTestId('node-inspector-header'))
     expect(dialog.querySelector('[role="tabpanel"]')).toBeNull()

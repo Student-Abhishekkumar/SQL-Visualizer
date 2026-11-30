@@ -27,10 +27,8 @@ function focusableElements(drawer: HTMLElement): HTMLElement[] {
   )
 }
 
-/** Keep the drawer mounted through its exit animation before unmounting. */
 const DRAWER_EXIT_MS = 200
 
-/** Database, saved-query and history navigation with an accessible mobile drawer. */
 export function Sidebar() {
   const isSidebarOpen = useUIStore((state) => state.isSidebarOpen)
   const setSidebarOpen = useUIStore((state) => state.setSidebarOpen)
@@ -40,8 +38,6 @@ export function Sidebar() {
   const drawerRef = useRef<HTMLElement>(null)
   const closeButtonRef = useRef<HTMLButtonElement>(null)
 
-  // Mount during render so the drawer is present in the same commit that
-  // opens it. The exit path below keeps it alive for the closing animation.
   if (isSidebarOpen && !drawerMounted) {
     setDrawerMounted(true)
   }
@@ -52,8 +48,6 @@ export function Sidebar() {
     return () => window.clearTimeout(timeout)
   }, [isSidebarOpen])
 
-  // Closing at the desktop breakpoint prevents a hidden drawer from leaving
-  // the main workspace inert after a device rotation or window resize.
   useEffect(() => {
     if (typeof window.matchMedia !== 'function') return
     const desktop = window.matchMedia('(min-width: 1024px)')

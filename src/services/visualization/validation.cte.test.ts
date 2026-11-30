@@ -4,15 +4,6 @@ import { SCHEMA_SQL, SEED_SQL } from '../database/seedData'
 import type { NestedQueryTrace, VisualizationTrace } from '../../types/visualization'
 import { simulateAndValidate, validateNestedBlocks } from './validation'
 
-/**
- * Per-CTE parity.
- *
- * A CTE block is validated through a reconstructed `WITH … SELECT * FROM
- * <cte>` statement, so explicit column lists and prerequisite CTEs are
- * real SQL. A CTE mismatch is reported on that block, separately from the
- * outer query's own validation.
- */
-
 async function createSeededDb(): Promise<SQLiteDatabase> {
   const db = await SQLiteDatabase.create()
   db.runRaw(SCHEMA_SQL)
@@ -196,8 +187,6 @@ describe('simulateAndValidate — CTE parity integration', () => {
 
   it('never reports a capped-but-matching outer result as validated', () => {
     const query = 'SELECT id FROM employees ORDER BY id LIMIT 2'
-    // SQLite returns ids 1 and 2; the simulator (capped at 3 source rows)
-    // also returns ids 1 and 2, but it never saw the complete relation.
     const outcome = simulateAndValidate(query, [query], db, { maxRows: 3 })
     expect(outcome.simulation.ok).toBe(true)
     expect(outcome.execution?.values).toHaveLength(2)

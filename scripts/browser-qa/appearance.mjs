@@ -1,10 +1,3 @@
-/**
- * Appearance browser QA: boot splash, nine themes, reduced motion/effects,
- * and desktop/mobile rendering. Uses the same dependency-free CDP driver as
- * the other QA suites.
- *
- *   QA_MANAGED_SERVER=1 npm run qa:appearance
- */
 import { spawn } from 'node:child_process'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -45,7 +38,6 @@ if (process.env.QA_MANAGED_SERVER === '1') {
     try {
       if ((await fetch(URL)).ok) break
     } catch {
-      /* starting */
     }
     await sleep(200)
   }
@@ -110,7 +102,6 @@ try {
   }
   check('the nine themes resolve to distinct accents', new Set(accents).size >= 7, `${new Set(accents).size} unique accents`)
 
-  // Reduced motion: an injected probe inherits the global media query.
   await page.connection.send('Emulation.setEmulatedMedia', { features: [] }, page.sessionId)
   const motionProbe = `(() => {
     const probe = document.createElement('div')
@@ -131,7 +122,6 @@ try {
   check('loading animation runs with normal motion', normalAnimation !== 'none', normalAnimation)
   check('loading animation stops with prefers-reduced-motion', reducedAnimation === 'none', reducedAnimation)
 
-  // Reduced effects: the settings switch is persisted and disables heavy FX.
   await setStorage(page, 'sql-visualizer-theme', 'glassy')
   await setStorage(page, 'sql-visualizer-reduced-effects', 'false')
   await reloadReady(page)
@@ -158,7 +148,6 @@ try {
   })()`)
   check('Cyberpunk loader grid is disabled by reduced effects', cyberLoader === 'none', cyberLoader)
 
-  // Mobile: restore effects, then verify a usable layout and a real Canvas.
   await setStorage(page, 'sql-visualizer-reduced-effects', 'false')
   await page.connection.send(
     'Emulation.setDeviceMetricsOverride',
@@ -214,7 +203,6 @@ try {
   try {
     page?.close()
   } catch {
-    /* ignore */
   }
   await browser.close()
   if (server !== null) {
@@ -225,7 +213,6 @@ try {
         server.kill('SIGKILL')
       }
     } catch {
-      /* ignore */
     }
   }
 }

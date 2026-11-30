@@ -1,22 +1,6 @@
 import editorWorker from 'monaco-editor/editor/editor.worker?worker'
 import * as monaco from 'monaco-editor/editor/editor.api'
 
-/*
- * Monaco's package root registers every bundled language and the
- * TypeScript/CSS/HTML/JSON language services. This app only edits SQL, so
- * load the core editor API plus the editor features a SQL scratchpad can
- * actually surface (selection, find, folding, suggest, multi-cursor,
- * formatting and the a11y toggles), then register only the SQL grammar.
- *
- * Contributions whose UI can only appear through a language service or
- * provider this app never registers stay out — hover (and the colour
- * picker, inlay hints and marker hover it drags in), quick fix / code
- * actions, go-to-symbol and peek, problem navigation, drag-and-drop
- * editing, inline completions, semantic-token inspection and the
- * developer "inspect tokens" command. The diff editor, multi-diff editor
- * and command palette are imported by Monaco's standalone API itself, so
- * they cannot be dropped from this list.
- */
 import 'monaco-editor/editor/contrib/anchorSelect/browser/anchorSelect.js'
 import 'monaco-editor/editor/contrib/bracketMatching/browser/bracketMatching.js'
 import 'monaco-editor/editor/contrib/caretOperations/browser/transpose.js'
@@ -68,15 +52,6 @@ import { loader } from '@monaco-editor/react'
 import type { TableSchema } from '../types/database'
 import { MONACO_THEMES } from '../theme/monacoThemes'
 
-/**
- * Monaco configuration, executed once per page load.
- *
- * - Bundles Monaco locally (no CDN dependency).
- * - Registers the editor web worker required by Vite.
- * - Defines the app's dark/light editor themes.
- * - Provides SQL autocomplete backed by the live database schema.
- */
-
 declare global {
   // eslint-disable-next-line no-var
   var MonacoEnvironment: monaco.Environment | undefined
@@ -88,7 +63,6 @@ declare global {
 
 loader.config({ monaco })
 
-/** Schema accessor injected by the editor component; refreshes per query. */
 let schemaAccessor: () => TableSchema[] = () => []
 export function setSchemaAccessor(accessor: () => TableSchema[]): void {
   schemaAccessor = accessor
@@ -151,7 +125,6 @@ export function setupMonaco(): void {
       }
       const tables = schemaAccessor()
 
-      // "alias." — suggest columns of the referenced table only.
       const lineBefore = model.getValueInRange({
         startLineNumber: position.lineNumber,
         startColumn: 1,
@@ -161,8 +134,6 @@ export function setupMonaco(): void {
       const dotMatch = /([A-Za-z_][\w]*)\.$/.exec(lineBefore)
       if (dotMatch) {
         const aliasLower = (dotMatch[1] ?? '').toLowerCase()
-        // Exact table name match narrows suggestions; aliases (Stage 1)
-        // fall back to all columns with the owning table in the detail.
         const target = tables.find(
           (table) => table.name.toLowerCase() === aliasLower,
         )

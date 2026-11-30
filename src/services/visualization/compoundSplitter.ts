@@ -1,42 +1,14 @@
-/**
- * Compound-query splitter.
- *
- * Recognizes the top-level set operators SQLite supports — `UNION`,
- * `UNION ALL`, `INTERSECT` and `EXCEPT` — without rewriting the SQL.
- * A character-by-character scanner tracks string and identifier quoting,
- * comments and parenthesis depth, so operator-like text inside any of
- * those never splits the statement.
- *
- * Stage 1 only: this module describes the original branch text and the
- * trailing compound clauses. It does not parse, interpret or simulate
- * anything, and it never changes the SQL it returns.
- *
- * SQLite constraints enforced here:
- * - `INTERSECT ALL`, `EXCEPT ALL` and `UNION DISTINCT` are not SQLite
- *   syntax and are rejected explicitly.
- * - `ORDER BY`, `LIMIT` and `OFFSET` belong to the whole compound query
- *   and must follow the final set operator.
- * - Parenthesized set-operation branches are not supported by SQLite.
- */
-
 import { hasExecutableContent } from '../../utils/queryHelpers'
 
-/** Set operators this splitter understands. */
 export type CompoundOperator = 'UNION' | 'UNION ALL' | 'INTERSECT' | 'EXCEPT'
 
-/** One branch of a compound query, in evaluation order. */
 export interface CompoundSegment {
-  /** Original branch SQL, without the trailing compound clauses. */
   sql: string
-  /** Operator joining this branch to the previous one; null for the first. */
   operator: CompoundOperator | null
 }
 
-/** Clauses that apply to the compound result as a whole. */
 export interface CompoundTail {
-  /** Root-level `ORDER BY …` text (inclusive), or null. */
   orderBy: string | null
-  /** Root-level `LIMIT … [OFFSET …]` text (inclusive), or null. */
   limit: string | null
 }
 
@@ -45,13 +17,6 @@ export interface CompoundSplit {
   tail: CompoundTail
 }
 
-/**
- * Result of a split.
- *
- * `null` (from `splitCompoundQuery`) means the statement has no top-level
- * set operator. `{ ok: false }` means a compound form was present but is
- * unsupported or malformed, so the caller must not guess.
- */
 export type CompoundSplitOutcome =
   | ({ ok: true } & CompoundSplit)
   | { ok: false; reason: string }
@@ -72,15 +37,11 @@ interface ClauseMark {
 interface ScanResult {
   operators: OperatorMark[]
   clauses: ClauseMark[]
-  /** True when a set-operator keyword was seen at the top level. */
   operatorLike: boolean
-  /** True when one was seen inside parentheses (CTE body, subquery, …). */
   nestedOperatorLike: boolean
-  /** First lexical or compound-level problem found, if any. */
   malformed: string | null
 }
 
-/** True for the keywords that can join two compound branches. */
 function isSetOperatorKeyword(word: string): word is CompoundOperator {
   return word === 'UNION' || word === 'INTERSECT' || word === 'EXCEPT'
 }
@@ -103,7 +64,6 @@ function wordEnd(sql: string, start: number): number {
   return index
 }
 
-/** Uppercase word starting at `start`, or '' when there is none. */
 function wordAt(sql: string, start: number): string {
   if (start >= sql.length || !isWordStart(sql[start] as string)) return ''
   return sql.slice(start, wordEnd(sql, start)).toUpperCase()
@@ -114,7 +74,6 @@ function lineCommentEnd(sql: string, start: number): number {
   return newline === -1 ? sql.length : newline + 1
 }
 
-/** Skip whitespace and comments; stop at the first real character. */
 function skipTrivia(sql: string, start: number): number {
   let index = start
   while (index < sql.length) {
@@ -147,7 +106,6 @@ function quoteLabel(quote: string): string {
   return 'backtick identifier'
 }
 
-/** Index just past a quoted literal/identifier, or -1 when unterminated. */
 function quotedEnd(sql: string, start: number, quote: string): number {
   let index = start + 1
   while (index < sql.length) {
@@ -235,8 +193,6 @@ function scanSql(sql: string): ScanResult {
       const word = sql.slice(start, end).toUpperCase()
 
       if (depth > 0) {
-        // Inside parentheses the splitter never splits, but callers still
-        // need to know a set operation is nested there.
         if (isSetOperatorKeyword(word)) nestedOperatorLike = true
         index = end
         continue
@@ -283,8 +239,6 @@ function scanSql(sql: string): ScanResult {
         clauses.push({ kind: 'LIMIT', start })
         sawLimit = true
       } else if (word === 'OFFSET' && sawLimit) {
-        // `offset` is a legal SQLite identifier (column, alias or CTE
-        // name), so it only starts a clause after a LIMIT.
         clauses.push({ kind: 'OFFSET', start })
       }
 
@@ -300,23 +254,11 @@ function scanSql(sql: string): ScanResult {
   return { operators, clauses, operatorLike, nestedOperatorLike, malformed }
 }
 
-/**
- * True when the statement contains a set-operator keyword anywhere,
- * including inside parentheses (CTE bodies, subqueries and derived
- * tables) where `splitCompoundQuery` deliberately refuses to split.
- */
 export function hasCompoundOperator(sql: string): boolean {
   const scan = scanSql(sql)
   return scan.operatorLike || scan.nestedOperatorLike
 }
 
-/**
- * Split a SQL statement at its top-level set operators.
- *
- * Returns `null` for an ordinary SELECT with no set operator. Returns an
- * explicit `{ ok: false, reason }` for unsupported or malformed compound
- * forms so the caller never has to guess.
- */
 export function splitCompoundQuery(sql: string): CompoundSplitOutcome | null {
   const scan = scanSql(sql)
 
@@ -326,8 +268,6 @@ export function splitCompoundQuery(sql: string): CompoundSplitOutcome | null {
 
   const lastOperator = scan.operators[scan.operators.length - 1] as OperatorMark
 
-  // Clauses before the final operator would target an individual branch,
-  // which SQLite does not allow.
   const tailClauses: ClauseMark[] = []
   for (const clause of scan.clauses) {
     if (clause.start < lastOperator.start) {

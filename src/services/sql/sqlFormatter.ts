@@ -1,21 +1,10 @@
 import { normalizeWhitespace } from '../../utils/queryHelpers'
 
-/**
- * Lightweight SQL pretty-printer.
- *
- * Formats by clause keywords rather than a full parse, which keeps it
- * robust across the whole SQLite grammar (it never fails on valid
- * input). String literals, quoted identifiers and comments are
- * preserved verbatim; identifiers keep their original casing.
- */
-
 interface Piece {
   text: string
-  /** Literals pass through untouched and never match keywords. */
   literal: boolean
 }
 
-/** Keywords that begin a new line at paren depth 0, longest-first. */
 const BREAK_KEYWORDS = [
   'UNION ALL', 'UNION', 'INTERSECT', 'EXCEPT',
   'SELECT DISTINCT', 'SELECT',
@@ -27,10 +16,8 @@ const BREAK_KEYWORDS = [
   'ON', 'USING', 'VALUES', 'SET',
 ]
 
-/** Break keywords whose continuation lines are indented one level. */
 const INDENTED_KEYWORDS = new Set(['ON', 'USING'])
 
-/** Standalone words rendered in uppercase (never part of identifiers). */
 const UPPERCASE_WORDS = new Set([
   'AND', 'OR', 'NOT', 'NULL', 'IS', 'AS', 'IN', 'LIKE', 'BETWEEN', 'EXISTS',
   'ASC', 'DESC', 'CASE', 'WHEN', 'THEN', 'ELSE', 'END', 'DISTINCT', 'ALL',
@@ -44,7 +31,6 @@ const UPPERCASE_WORDS = new Set([
   'ROLLBACK', 'TRANSACTION', 'BEGIN', 'COMMIT', 'REINDEX', 'RENAME',
 ])
 
-/** Function names whose '(' attaches without a space. */
 const FUNCTION_NAMES = new Set([
   'COUNT', 'SUM', 'AVG', 'MIN', 'MAX', 'TOTAL', 'GROUP_CONCAT', 'ROUND',
   'ABS', 'UPPER', 'LOWER', 'LENGTH', 'SUBSTR', 'TRIM', 'REPLACE', 'INSTR',
@@ -53,7 +39,6 @@ const FUNCTION_NAMES = new Set([
   'JSON', 'ROW_NUMBER', 'RANK', 'DENSE_RANK', 'LAG', 'LEAD', 'SQLITE_VERSION',
 ])
 
-/** Keywords after which AND/OR/OR-style connectors go on their own line. */
 const CONNECTOR_SECTIONS = new Set(['WHERE', 'HAVING', 'ON'])
 
 function tokenizeSQL(sql: string): Piece[] {
@@ -113,8 +98,6 @@ function tokenizeSQL(sql: string): Piece[] {
       continue
     }
 
-    // Whitespace is dropped; every punctuation character becomes its
-    // own piece so spacing decisions stay localized.
     if (/\s/.test(ch)) {
       flush()
       i++
@@ -128,10 +111,6 @@ function tokenizeSQL(sql: string): Piece[] {
   return pieces
 }
 
-/**
- * Pretty-print a SQL string. Never throws on unusual input; input that
- * cannot be improved is returned essentially unchanged.
- */
 export function formatSQL(sql: string): string {
   if (!sql.trim()) return sql
   const pieces = tokenizeSQL(sql)
@@ -144,7 +123,6 @@ export function formatSQL(sql: string): string {
   const pushLine = () => {
     if (line.trim()) lines.push(line.trimEnd())
   }
-  /** Indent used for continuation lines of the current section. */
   const sectionIndent = () =>
     lastBreakKeyword === 'SELECT' || INDENTED_KEYWORDS.has(lastBreakKeyword)
       ? '  '
@@ -157,7 +135,6 @@ export function formatSQL(sql: string): string {
     const text = piece.text
 
     if (piece.literal) {
-      // Literals attach without an extra space when they open a line.
       if (line && !line.endsWith(' ') && !line.endsWith('(') && !line.endsWith('.')) {
         line += ' '
       }
@@ -166,7 +143,6 @@ export function formatSQL(sql: string): string {
       continue
     }
 
-    // Parenthesis rendering (attached; spacing handled by neighbors).
     if (text === '(') {
       if (line && !FUNCTION_NAMES.has(prevPieceUpper) && !line.endsWith(' ')) {
         line += ' '
@@ -209,7 +185,6 @@ export function formatSQL(sql: string): string {
         prevPieceUpper = ''
         continue
       }
-      // Operators: spaced on both sides. Everything else attaches.
       if (line && !line.endsWith(' ') && !line.endsWith('(')) line += ' '
       line += text
       prevPieceUpper = ''
@@ -218,7 +193,6 @@ export function formatSQL(sql: string): string {
 
     const upper = text.toUpperCase()
 
-    // Multi-word or single-word break keyword?
     if (depth === 0) {
       const breakKeyword = matchBreakKeyword(pieces, i)
       if (breakKeyword) {
@@ -238,7 +212,6 @@ export function formatSQL(sql: string): string {
       }
     }
 
-    // Render the word with correct casing.
     const rendered =
       UPPERCASE_WORDS.has(upper) ||
       BREAK_KEYWORDS.includes(upper) ||
@@ -260,7 +233,6 @@ export function formatSQL(sql: string): string {
   return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n'
 }
 
-/** Longest break keyword starting at piece index, or null. */
 function matchBreakKeyword(
   pieces: Piece[],
   index: number,
@@ -284,7 +256,6 @@ function matchBreakKeyword(
   return null
 }
 
-/** Trim and collapse a query for compact display (history lists, etc.). */
 export function summarizeSQL(sql: string, maxLength = 64): string {
   const flat = normalizeWhitespace(sql)
   if (flat.length <= maxLength) return flat

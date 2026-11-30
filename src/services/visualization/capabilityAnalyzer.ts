@@ -1,13 +1,3 @@
-/**
- * Visualization capability analyzer (Stage 2, Milestone 2.2).
- *
- * Decides whether the logical simulator can faithfully visualize a
- * parsed SELECT. The analyzer is conservative: whenever the simulator
- * would have to guess at SQLite semantics (e.g. bare columns in an
- * aggregate query without GROUP BY), the query is reported as
- * unsupported or carries an explicit warning — never silently simulated.
- */
-
 import type {
   AggregateCall,
   Expression,
@@ -17,7 +7,6 @@ import type { SupportedDml } from './dmlInterpreter'
 import type { SupportedDdl } from './ddlInterpreter'
 import type { DetectedConstruct, VisualizedStage, VisualizationCapability } from '../../types/visualization'
 
-/** Row-count thresholds used to classify visualization cost. */
 const SMALL_TABLE = 1_000
 const LARGE_TABLE = 50_000
 
@@ -43,7 +32,6 @@ function isAggregateExpression(expr: Expression): boolean {
   }
 }
 
-/** Walk an expression tree and collect the operators actually used. */
 function collectOperators(expr: Expression | null, operators: Set<string>): void {
   if (expr === null) return
   switch (expr.kind) {
@@ -84,7 +72,6 @@ function collectOperators(expr: Expression | null, operators: Set<string>): void
   }
 }
 
-/** Build the ordered list of stages this query would run through. */
 function supportedStagesFor(hasJoin: boolean, hasWhere: boolean, hasGroupBy: boolean, hasHaving: boolean, hasDistinct: boolean, hasOrderBy: boolean, hasLimit: boolean): VisualizedStage[] {
   const stages: VisualizedStage[] = ['FROM']
   if (hasJoin) stages.push('JOIN')
@@ -102,11 +89,6 @@ function aggregateLabel(call: AggregateCall): string {
   return call.text
 }
 
-/**
- * Analyze an interpretation result and produce the capability contract.
- * Optionally pass table row counts (name → count) to refine the
- * complexity estimate; counts for unknown tables are ignored.
- */
 export function analyzeCapability(
   interpretation: InterpretationResult,
   tableSizes?: Record<string, number>,
@@ -134,9 +116,6 @@ export function analyzeCapability(
   const detected: DetectedConstruct[] = []
   const warnings: DetectedConstruct[] = []
 
-  // --- compound SELECT (set operations) -----------------------------------
-  // The synthetic compound root has no FROM of its own; every fact worth
-  // reporting comes from its independent SELECT branches.
   if (structure.compound !== null) {
     const branches = structure.compound.branches
     const operators = branches
@@ -216,7 +195,6 @@ export function analyzeCapability(
     }
   }
 
-  // --- detect constructs -------------------------------------------------
   detected.push({
     kind: 'source-table',
     detail: structure.joins.length > 0
@@ -293,14 +271,10 @@ export function analyzeCapability(
     })
   }
 
-  // --- conservative warnings ---------------------------------------------
   const hasGroupBy = structure.groupBy.length > 0
   const selectHasAggregate = structure.selectItems.some((item) => isAggregateExpression(item.expression))
 
   if (selectHasAggregate && !hasGroupBy) {
-    // SQLite implicitly collapses to one group; the simulator does the
-    // same, but the bare-column behavior of unaggregated select items
-    // is implementation-defined — surface it.
     const hasBareColumns = structure.selectItems.some(
       (item) => item.expression.kind === 'column' || item.expression.kind === 'star',
     )
@@ -319,7 +293,6 @@ export function analyzeCapability(
     })
   }
 
-  // --- complexity estimate -------------------------------------------------
   let estimatedComplexity: VisualizationCapability['estimatedComplexity'] = 'unknown'
   if (tableSizes !== undefined) {
     const sizes = [structure.from.name, ...structure.joins.map((join) => join.table.name)]
@@ -354,7 +327,6 @@ export function analyzeCapability(
   }
 }
 
-/** Logical stages of an isolated DML preview, in processing order. */
 export function dmlStagesFor(statement: SupportedDml): VisualizedStage[] {
   if (statement.kind === 'INSERT') {
     return ['TARGET', 'INPUT', 'COLUMN_MAPPING', 'INSERT', 'FINAL_TABLE']
@@ -365,14 +337,6 @@ export function dmlStagesFor(statement: SupportedDml): VisualizedStage[] {
   return ['TARGET', 'MATCHED_ROWS', 'DELETE', 'RETAINED_ROWS', 'FINAL_TABLE']
 }
 
-/**
- * Capability contract for an INSERT / UPDATE / DELETE preview.
- *
- * DML is never executed on the active connection. The trace describes a
- * logical plan whose final table is validated against real SQLite
- * execution on an isolated copy, so `isReadOnly` is false even though the
- * user's database is not modified.
- */
 export function analyzeDmlCapability(statement: SupportedDml): VisualizationCapability {
   const detected: DetectedConstruct[] = [
     { kind: 'dml', detail: `${statement.kind} on ${statement.table}` },
@@ -417,7 +381,6 @@ export function analyzeDmlCapability(statement: SupportedDml): VisualizationCapa
   }
 }
 
-/** Logical stages of an isolated DDL schema preview. */
 export function ddlStagesFor(statement: SupportedDdl): VisualizedStage[] {
   switch (statement.operation) {
     case 'CREATE_TABLE':
@@ -433,7 +396,6 @@ export function ddlStagesFor(statement: SupportedDdl): VisualizedStage[] {
   }
 }
 
-/** Capability contract for a clone-only schema transformation preview. */
 export function analyzeDdlCapability(statement: SupportedDdl): VisualizationCapability {
   const objectType = statement.operation === 'CREATE_INDEX' || statement.operation === 'DROP_INDEX'
     ? 'INDEX'

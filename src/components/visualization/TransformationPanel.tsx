@@ -3,16 +3,9 @@ import { ArrowDown, ArrowRight, Users } from 'lucide-react'
 import { RowTable } from './RowTable'
 import type { StageSnapshot, VisualizedStage } from '../../types/visualization'
 
-/**
- * Center panel: the data transformation view — input rows, the current
- * stage's transformation and its output, with highlights driven by the
- * snapshot roles.
- */
-
 interface TransformationPanelProps {
   snapshot: StageSnapshot | null
   activeStage: VisualizedStage | null
-  /** Stage currently selected for inspection (overrides playback view). */
   inspecting: boolean
 }
 
@@ -97,8 +90,6 @@ function StageDescription({ snapshot }: { snapshot: StageSnapshot }) {
 export function TransformationPanel({ snapshot, activeStage, inspecting }: TransformationPanelProps) {
   const highlightColumns = useMemo(() => {
     if (snapshot === null) return []
-    // For WHERE/HAVING highlight nothing structural; for SELECT the new
-    // columns are all "new". Keep it simple: no column highlights yet.
     return []
   }, [snapshot])
 

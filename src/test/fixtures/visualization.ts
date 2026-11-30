@@ -1,15 +1,7 @@
-/**
- * Shared visualization-trace fixtures for tests.
- *
- * One canonical trace keeps the inspector UI tests and the data-resolution
- * unit tests from drifting apart. Test-only: not imported by app code.
- */
-
 import type { StageSnapshot, VisualizationTrace } from '../../types/visualization'
 
 const DEFAULT_COLUMNS = ['name', 'salary']
 
-/** A deterministic stage snapshot with real-looking rows. */
 export function stageSnapshot(
   stage: StageSnapshot['stage'],
   rowCount: number,
@@ -37,7 +29,6 @@ export function stageSnapshot(
   }
 }
 
-/** FROM → WHERE → SELECT trace with a single source table. */
 export function makeTrace(options: { whereRows?: number } = {}): VisualizationTrace {
   const whereRows = options.whereRows ?? 4
   return {

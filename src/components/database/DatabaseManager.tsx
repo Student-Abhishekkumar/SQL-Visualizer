@@ -38,10 +38,6 @@ const TEMPLATE_LABELS: Record<DatabaseInfo['template'], string> = {
 
 type ConfirmAction = { kind: 'delete' | 'reset'; info: DatabaseInfo }
 
-/**
- * Full database manager: create, open, rename, duplicate, reset,
- * export and delete independent SQLite databases, plus import.
- */
 export function DatabaseManager() {
   const open = useUIStore((state) => state.isDatabaseManagerOpen)
   const setOpen = useUIStore((state) => state.setDatabaseManagerOpen)
@@ -68,8 +64,6 @@ export function DatabaseManager() {
   const [renameValue, setRenameValue] = useState('')
   const fileInputRef = useRef<HTMLInputElement>(null)
 
-  // Selection is derived, so creating/deleting databases can never leave
-  // the panel pointing at a record that no longer exists.
   const effectiveSelectedId =
     selectedId !== null && databases.some((database) => database.id === selectedId)
       ? selectedId

@@ -14,26 +14,14 @@ import type {
   VisualizedStage,
 } from '../../types/visualization'
 
-/**
- * Left panel: the logical execution pipeline. Each stage shows its
- * current status (pending / active / completed). Every stage is
- * clickable: clicking jumps the playback to that stage's completion
- * event (forward or backward) and opens it for inspection.
- */
-
 interface PipelinePanelProps {
   stages: VisualizedStage[]
-  /** Snapshot per completed stage, keyed by stage name. */
   completedByStage: Map<VisualizedStage, StageSnapshot>
   activeStage: VisualizedStage | null
-  /** Selected stage for inspection. */
   selectedStage: VisualizedStage | null
   onSelectStage: (stage: VisualizedStage) => void
-  /** All query blocks of the statement (root first). */
   blocks?: QueryBlockDescriptor[]
-  /** Block whose timeline playback currently follows (null = root). */
   activeBlockId?: QueryBlockId | null
-  /** Switch the played/inspected query block. */
   onSelectBlock?: (blockId: QueryBlockId) => void
 }
 
@@ -148,7 +136,6 @@ export function PipelinePanel({
   )
 }
 
-/** Badge for unsupported stages shown in the pipeline header. */
 export function UnsupportedStageBadge() {
   return (
     <span className="inline-flex items-center gap-1 rounded border border-danger/40 bg-danger-soft px-1.5 py-0.5 text-[10px] text-danger">

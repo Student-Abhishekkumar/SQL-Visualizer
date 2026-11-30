@@ -5,28 +5,15 @@ import { isChunkLoadError } from '../../app/chunkFailure'
 
 export interface RecoveryPanelProps {
   title: string
-  /** One neutral sentence about what was lost; both failure kinds use it. */
   description: string
   error: Error
-  /** `screen` fills the route, `panel` sits inside the workspace chrome. */
   variant?: 'screen' | 'panel'
   retrying: boolean
-  /** True after a retry that also failed, so the card explains what to do. */
   retryFailed: boolean
   onRetry: () => void
   secondaryAction?: ReactNode
 }
 
-/**
- * Recovery surface for a lazy chunk that never became usable.
- *
- * It never shows a stack trace: the message says what the user can do, and
- * the only technical detail is the failed download itself. The card takes
- * focus when it appears so keyboard and screen-reader users land on the
- * explanation instead of the top of the document. Retry stays focusable
- * while it runs (the button reports busy instead of disabling, which would
- * drop focus); the action itself is idempotent.
- */
 export function RecoveryPanel({
   title,
   description,

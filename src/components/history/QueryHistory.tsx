@@ -26,11 +26,6 @@ interface QueryHistoryProps {
   onClearRequest: () => void
 }
 
-/**
- * Sidebar section: recent executions with outcome and duration.
- * Filtered to the active database by default so queries executed
- * against different databases are never conflated.
- */
 export function QueryHistory({ onClearRequest }: QueryHistoryProps) {
   const history = useHistoryStore((state) => state.history)
   const removeHistoryEntry = useHistoryStore((state) => state.removeHistoryEntry)

@@ -34,31 +34,17 @@ function persist(key: string, value: string): void {
   try {
     localStorage.setItem(key, value)
   } catch {
-    /* storage unavailable — the value still applies for this session */
   }
 }
 
-/**
- * Application UI state: theme, reduced effects, workspace view and
- * modal/drawer visibility. The theme and reduced-effects choice are
- * persisted to localStorage. Workspace view is session-only and always
- * starts on Query; an old persisted Canvas choice is ignored.
- */
 interface UIState {
   theme: Theme
   setTheme: (theme: Theme) => void
-  /** Quick light/dark switch used by the navbar; keeps the current mode family. */
   toggleTheme: () => void
 
-  /** Minimise blur/glow/grid effects (Glassy, Cyberpunk). */
   reducedEffects: boolean
   toggleReducedEffects: () => void
 
-  /**
-   * Which workspace is visible. Both views stay mounted in the DOM so
-   * editor, results, canvas zoom/pan, selection and playback survive
-   * switching between them.
-   */
   workspaceView: WorkspaceView
   setWorkspaceView: (view: WorkspaceView) => void
   toggleWorkspaceView: () => void
@@ -67,10 +53,8 @@ interface UIState {
   setSettingsOpen: (open: boolean) => void
   isDatabaseManagerOpen: boolean
   setDatabaseManagerOpen: (open: boolean) => void
-  /** Which panel the manager opens on. */
   databaseManagerMode: 'manage' | 'create'
   setDatabaseManagerMode: (mode: 'manage' | 'create') => void
-  /** Open the manager directly on a panel. */
   openDatabaseManager: (mode?: 'manage' | 'create') => void
   isSidebarOpen: boolean
   toggleSidebar: () => void

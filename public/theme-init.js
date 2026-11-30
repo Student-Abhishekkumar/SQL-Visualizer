@@ -1,6 +1,3 @@
-// Apply the persisted theme before the bundle loads to avoid a flash.
-// Keep this as a classic same-origin script so the production CSP can allow it
-// without permitting inline JavaScript.
 ;(function () {
   try {
     var theme = localStorage.getItem('sql-visualizer-theme')
@@ -13,6 +10,5 @@
       root.classList.add('reduce-effects')
     }
   } catch {
-    // Storage unavailable: retain the dark default from the html element.
   }
 })()

@@ -2,11 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { interpretQuery } from './astInterpreter'
 import { simulateQuery, type TableData } from './simulator'
 
-/**
- * Fixture tables. The simulator must work with whatever data the
- * accessor provides — these are stand-ins for user tables, not
- * hardcoded database knowledge inside the simulator.
- */
 const employees: TableData = {
   columns: ['id', 'name', 'salary', 'department_id', 'age', 'city'],
   rows: [
@@ -102,7 +97,6 @@ describe('WHERE stage', () => {
     if (!outcome.ok) return
     const whereSnapshot = outcome.trace.stageSnapshots.find((snapshot) => snapshot.stage === 'WHERE')
     expect(whereSnapshot).toBeDefined()
-    // Salaries > 50000: Ravi 62000, Amit 55000, Sara 75000, Omar 62000, Lena 52000
     expect(whereSnapshot?.rows.map((row) => row.id)).toEqual([
       'employees#1', 'employees#3', 'employees#4', 'employees#7', 'employees#8',
     ])
@@ -115,7 +109,6 @@ describe('WHERE stage', () => {
   })
 
   it('treats UNKNOWN (NULL) comparisons as filtered out, like SQLite', () => {
-    // Amit's age is NULL → age > 25 is UNKNOWN → excluded.
     const outcome = run('SELECT * FROM employees WHERE age > 25')
     expect(outcome.ok).toBe(true)
     if (!outcome.ok) return
@@ -135,13 +128,11 @@ describe('GROUP BY / aggregates / HAVING', () => {
     if (!outcome.ok) return
     const groupSnapshot = outcome.trace.stageSnapshots.find((snapshot) => snapshot.stage === 'GROUP_BY')
     expect(groupSnapshot?.groups).toHaveLength(4) // 1, 2, 3, NULL
-    // The grouping consumed every source row and produced one row per group.
     expect(groupSnapshot?.inputRowCount).toBe(8)
     expect(groupSnapshot?.outputRowCount).toBe(4)
     const group1 = groupSnapshot?.groups.find((group) => group.keyValues[0] === 1)
     expect(group1?.rowIds).toEqual(['employees#1', 'employees#2'])
     expect(group1?.aggregates['COUNT(*)']).toBe(2)
-    // NULL department forms its own group (SQLite semantics).
     const nullGroup = groupSnapshot?.groups.find((group) => group.keyValues[0] === null)
     expect(nullGroup?.rowIds).toEqual(['employees#5'])
   })
@@ -150,7 +141,6 @@ describe('GROUP BY / aggregates / HAVING', () => {
     const outcome = run('SELECT AVG(salary) AS avg_salary FROM employees')
     expect(outcome.ok).toBe(true)
     if (!outcome.ok) return
-    // All 8 salaries non-null → (62000+48000+55000+75000+40000+40000+62000+52000)/8 = 434000/8
     expect(outcome.trace.finalRows).toEqual([{ id: 'group#1', values: [54250] }])
   })
 
@@ -167,7 +157,6 @@ describe('GROUP BY / aggregates / HAVING', () => {
     )
     expect(outcome.ok).toBe(true)
     if (!outcome.ok) return
-    // Dept averages: 1 → 55000 (not > 55000), 2 → 65000 ✓, 3 → 51333.33 ✗, NULL → 40000 ✗
     expect(outcome.trace.finalRows.map((row) => row.values)).toEqual([[2, 65000]])
     const havingSnapshot = outcome.trace.stageSnapshots.find((snapshot) => snapshot.stage === 'HAVING')
     expect(havingSnapshot?.outputRowCount).toBe(1)
@@ -344,8 +333,6 @@ describe('clause alias resolution', () => {
     const outcome = run('SELECT city AS id, COUNT(*) AS c FROM employees GROUP BY id')
     expect(outcome.ok).toBe(true)
     if (!outcome.ok) return
-    // GROUP BY id resolves the source primary key, not the city alias, so
-    // every employee is its own group.
     expect(outcome.trace.finalRows.map((row) => row.values)).toEqual([
       ['Delhi', 1],
       ['Mumbai', 1],
@@ -392,8 +379,6 @@ describe('DISTINCT stage', () => {
     const outcome = run('SELECT DISTINCT city FROM employees')
     expect(outcome.ok).toBe(true)
     if (!outcome.ok) return
-    // Cities: Delhi, Mumbai, Delhi, Pune, Delhi, Pune, NULL, Delhi
-    // Unique: Delhi, Mumbai, Pune, NULL
     const values = outcome.trace.finalRows.map((row) => row.values[0])
     expect(values).toEqual(['Delhi', 'Mumbai', 'Pune', null])
     const distinctSnapshot = outcome.trace.stageSnapshots.find((snapshot) => snapshot.stage === 'DISTINCT')
@@ -409,7 +394,6 @@ describe('ORDER BY stage', () => {
     expect(outcome.ok).toBe(true)
     if (!outcome.ok) return
     const cities = outcome.trace.finalRows.map((row) => row.values[1])
-    // NULL first, then Delhi, Mumbai, Pune; Delhi ties stable by input order.
     expect(cities).toEqual([null, 'Delhi', 'Delhi', 'Delhi', 'Delhi', 'Mumbai', 'Pune', 'Pune'])
   })
 
@@ -440,8 +424,6 @@ describe('ORDER BY stage', () => {
     )
     expect(outcome.ok).toBe(true)
     if (!outcome.ok) return
-    // age > 25: Ravi30+Priya26 (dept 1), Sara34 (dept 2), Nina29+Omar41+Lena27 (dept 3)
-    // → totals 1:2, 2:1, 3:3 → ordered DESC: [3,3], [1,2], [2,1]
     expect(outcome.trace.finalRows.map((row) => row.values)).toEqual([
       [3, 3],
       [1, 2],
@@ -462,7 +444,6 @@ describe('LIMIT / OFFSET stage', () => {
     const outcome = run('SELECT name FROM employees ORDER BY salary DESC LIMIT 3 OFFSET 1')
     expect(outcome.ok).toBe(true)
     if (!outcome.ok) return
-    // Sorted desc: Sara 75000, Ravi/Omar 62000, Amit 55000 …
     expect(outcome.trace.finalRows.map((row) => row.values[0])).toEqual(['Ravi', 'Omar', 'Amit'])
     const limitSnapshot = outcome.trace.stageSnapshots.find((snapshot) => snapshot.stage === 'LIMIT')
     expect(limitSnapshot?.removedRows.map((row) => row.values[0])).toEqual(['Sara'])
@@ -536,7 +517,6 @@ describe('edge cases', () => {
     )
     expect(outcome.ok).toBe(true)
     if (!outcome.ok) return
-    // John (NULL department) is excluded by INNER JOIN; 7 rows.
     expect(outcome.trace.finalRows).toHaveLength(7)
     const names = outcome.trace.finalRows.map((row) => row.values[0])
     expect(names).not.toContain('John')
@@ -551,8 +531,6 @@ describe('edge cases', () => {
     expect(outcome.ok).toBe(true)
     if (!outcome.ok) return
     const joinSnapshot = outcome.trace.stageSnapshots.find((snapshot) => snapshot.stage === 'JOIN')
-    // 8 employees joined against 3 departments: John has NULL department,
-    // so INNER JOIN keeps 7 rows — the WHERE filter must not leak in.
     expect(joinSnapshot?.outputRowCount).toBe(7)
     expect(joinSnapshot?.inputRowCount).toBe(8)
     expect(joinSnapshot?.rows).toHaveLength(7)
@@ -569,7 +547,6 @@ describe('edge cases', () => {
     expect(outcome.ok).toBe(true)
     if (!outcome.ok) return
     const rows = outcome.trace.finalRows
-    // Every department matched; Engineering 2, Sales 2, Marketing 3 → 7 rows (John unmatched on the right side doesn't appear)
     expect(rows).toHaveLength(7)
   })
 
@@ -584,7 +561,6 @@ describe('edge cases', () => {
     const small = run('SELECT name FROM big_employees LIMIT 10', { big_employees: bigEmployees })
     expect(outcome.ok && small.ok).toBe(true)
     if (!outcome.ok || !small.ok) return
-    // Default maxRows is 500; simulate with a tiny cap via options instead.
     const interpretation = interpretQuery('SELECT name FROM big_employees', ['SELECT name FROM big_employees'])
     if (interpretation.structure === null) return
     const capped = simulateQuery(
@@ -625,7 +601,6 @@ describe('scalar subqueries', () => {
     )
     expect(outcome.ok).toBe(true)
     if (!outcome.ok) return
-    // AVG(salary) is 54250; four employees earn more.
     expect(outcome.trace.finalRows.map((row) => row.values[0]).sort()).toEqual([
       'Amit',
       'Omar',

@@ -3,11 +3,6 @@ interface CanvasLoadingMarkProps {
   className?: string
 }
 
-/**
- * Compact lazy-loading indicator: a miniature two-node canvas with a live
- * wire, using the same visual language as the full-screen loading canvas.
- * Shown inside Suspense fallbacks for the editor and the Canvas workspace.
- */
 export function CanvasLoadingMark({ label, className = '' }: CanvasLoadingMarkProps) {
   return (
     <div

@@ -124,8 +124,6 @@ describe('analyzeCapability — unsupported queries', () => {
   })
 
   it('supports the numeric LIMIT offset, count syntax through the constant check', () => {
-    // `LIMIT 3, 1` means LIMIT 1 OFFSET 3 in SQLite — the interpreter
-    // must decode the comma form by SQLite semantics, not by position.
     const structure = interpretStatement('SELECT name FROM employees LIMIT 3, 1').structure
     expect(structure?.limit).toEqual({ limit: 1, offset: 3, text: 'LIMIT 1 OFFSET 3' })
     const capability = analyzeCapability(interpretStatement('SELECT name FROM employees LIMIT 3, 1'))

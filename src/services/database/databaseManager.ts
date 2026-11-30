@@ -26,19 +26,6 @@ import {
   type UserDatabaseTemplateId,
 } from './templates'
 
-/**
- * Multi-database workspace manager.
- *
- * Owns every independent SQLite instance in the app:
- *  - persistent metadata records (`databases`)
- *  - exactly one live `SQLiteDatabase` connection at a time
- *  - the active database id, restored after a page refresh
- *
- * All switching goes through this module so a stale connection can
- * never be used against the wrong database. Mutating executions should
- * call `persistActiveDatabase` afterwards.
- */
-
 export type SqlJsConfig = Parameters<typeof SQLiteDatabase.create>[0]
 
 const MAX_NAME_LENGTH = 60
@@ -46,7 +33,6 @@ const UNSAFE_NAME_CHARACTERS = /[\\/:*?"<>|]/
 const UNSAFE_FILE_CHARACTERS = '\\/:*?"<>|'
 const SQLITE_HEADER = 'SQLite format 3\u0000'
 
-/** True when the string contains an ASCII control character. */
 function hasControlCharacter(value: string): boolean {
   for (let index = 0; index < value.length; index++) {
     if (value.charCodeAt(index) <= 0x1f) return true
@@ -54,7 +40,6 @@ function hasControlCharacter(value: string): boolean {
   return false
 }
 
-/** Replace filesystem-hostile characters (and control characters). */
 function stripUnsafeCharacters(value: string, replacement: string): string {
   let result = ''
   for (const character of value) {
@@ -75,7 +60,6 @@ let initPromise: Promise<InitResult> | null = null
 export interface InitResult {
   schema: DatabaseSchema | null
   activeDatabaseId: string | null
-  /** True when an existing database was restored instead of created. */
   restored: boolean
   databases: DatabaseInfo[]
 }
@@ -110,7 +94,6 @@ export type DatabaseRestoreFailure =
   | 'corrupt-snapshot'
   | 'restore-failed'
 
-/** A recovery failure that never replaces the stored snapshot or live connection. */
 export class DatabaseRestoreError extends Error {
   readonly failure: DatabaseRestoreFailure
 
@@ -121,37 +104,22 @@ export class DatabaseRestoreError extends Error {
   }
 }
 
-// ------------------------------ Read access -------------------------------
-
-/** The currently open database, or null before initialization. */
 export function getLiveDatabase(): SQLiteDatabase | null {
   return liveDatabase
 }
 
-/** Id of the active database, or null when none is selected. */
 export function getActiveDatabaseId(): string | null {
   return activeDatabaseId
 }
 
-/** Metadata for the active database, or null when none is selected. */
 export function getActiveDatabase(): DatabaseInfo | null {
   return databases.find((database) => database.id === activeDatabaseId) ?? null
 }
 
-/** Cached metadata for every known database, most recently used first. */
 export function getDatabases(): readonly DatabaseInfo[] {
   return databases
 }
 
-// ------------------------------- Lifecycle --------------------------------
-
-/**
- * Initialize the workspace:
- *  1. Load persisted database metadata.
- *  2. On first run, create the optional Example database so existing
- *     users keep the University sample data.
- *  3. Restore the last selected database (or the most recent one).
- */
 export async function initDatabaseManager(config?: SqlJsConfig): Promise<InitResult> {
   if (initPromise) return initPromise
 
@@ -215,11 +183,6 @@ export async function initDatabaseManager(config?: SqlJsConfig): Promise<InitRes
   }
 }
 
-/**
- * Open a database by id and make it the active connection.
- * Creating the replacement connection happens before the previous one
- * is closed, so a failed switch leaves the current database usable.
- */
 export async function openDatabase(
   id: string,
   config?: SqlJsConfig,
@@ -251,7 +214,6 @@ export async function openDatabase(
     )
   }
 
-  // Keep WASM initialization failures distinct from invalid snapshot bytes.
   await loadSqlJs(config)
   let next: SQLiteDatabase | null = null
   try {
@@ -291,7 +253,6 @@ export async function openDatabase(
   return schema
 }
 
-/** Create a database from a template (or custom SQL) and switch to it. */
 export async function createDatabase(
   input: CreateDatabaseInput,
   config?: SqlJsConfig,
@@ -339,11 +300,6 @@ export async function createDatabase(
   return { info, schema }
 }
 
-/**
- * Import a SQLite file (`.db`, `.sqlite`, `.sqlite3`) or a `.sql` script
- * into a brand-new independent database. Existing databases are never
- * replaced; a clashing name simply gets a numeric suffix.
- */
 export async function importDatabase(
   input: ImportDatabaseInput,
   config?: SqlJsConfig,
@@ -422,7 +378,6 @@ export async function importDatabase(
   return { info, schema }
 }
 
-/** Rename an existing database (name uniqueness is case-insensitive). */
 export async function renameDatabase(id: string, name: string): Promise<DatabaseInfo> {
   const info = requireDatabase(id)
   const nextName = validateDatabaseName(name, databases, id)
@@ -436,7 +391,6 @@ export async function renameDatabase(id: string, name: string): Promise<Database
   return updated
 }
 
-/** Clone a database (snapshot bytes + metadata) without switching to it. */
 export async function duplicateDatabase(
   id: string,
   name?: string,
@@ -473,11 +427,6 @@ export async function duplicateDatabase(
   return copy
 }
 
-/**
- * Delete a database and its snapshot. When the active database is
- * removed, the most recently updated remaining database is opened.
- * Deleting the last database leaves the workspace with no active db.
- */
 export async function deleteDatabase(id: string): Promise<DeleteDatabaseResult> {
   const info = requireDatabase(id)
   const wasActive = activeDatabaseId === id
@@ -514,12 +463,6 @@ export async function deleteDatabase(id: string): Promise<DeleteDatabaseResult> 
   return { activeDatabaseId: next.id, schema }
 }
 
-/**
- * Reset a database to its template state:
- *  - blank / imported → empty database
- *  - example → original University schema and seed data
- *  - custom → replay the original setup SQL
- */
 export async function resetDatabase(
   id: string = activeDatabaseId ?? '',
   config?: SqlJsConfig,
@@ -568,13 +511,6 @@ export async function resetDatabase(
   return schema
 }
 
-// ------------------------------- Persistence ------------------------------
-
-/**
- * Persist the live database bytes + refreshed metadata. Called after
- * mutating statements. Ignores stale connections so a switch mid-flight
- * can never overwrite the newly active database.
- */
 export async function persistActiveDatabase(
   db: SQLiteDatabase | null = liveDatabase,
 ): Promise<boolean> {
@@ -591,7 +527,6 @@ export async function persistActiveDatabase(
   return syncRecordStats(info, schema, { touch: true, bytes })
 }
 
-/** Read the raw SQLite snapshot of a database (active or stored). */
 export async function exportDatabase(id: string = activeDatabaseId ?? ''): Promise<Uint8Array> {
   const info = requireDatabase(id)
   if (id === activeDatabaseId && liveDatabase !== null) {
@@ -604,7 +539,6 @@ export async function exportDatabase(id: string = activeDatabaseId ?? ''): Promi
   return snapshot
 }
 
-/** Build a labelled SQL script dump for a database. */
 export async function exportDatabaseSql(
   id: string = activeDatabaseId ?? '',
   config?: SqlJsConfig,
@@ -633,9 +567,6 @@ export async function exportDatabaseSql(
   }
 }
 
-// -------------------------------- Helpers ---------------------------------
-
-/** Validate a user-supplied database name; returns the trimmed name. */
 export function validateDatabaseName(
   name: string,
   existing: readonly DatabaseInfo[] = databases,
@@ -669,7 +600,6 @@ export function validateDatabaseName(
   return trimmed
 }
 
-/** Append a numeric suffix until the name is unique. */
 export function uniqueDatabaseName(
   base: string,
   existing: readonly DatabaseInfo[] = databases,
@@ -685,20 +615,17 @@ export function uniqueDatabaseName(
   return candidate
 }
 
-/** Derive a safe database name from an imported file name. */
 export function databaseNameFromFileName(fileName: string): string {
   const base = stripUnsafeCharacters(fileName.replace(/\.[^.]+$/, ''), ' ')
   const cleaned = base.replace(/\s+/g, ' ').trim()
   return cleaned === '' ? 'Imported database' : cleaned
 }
 
-/** File-system-friendly export name (no extension). */
 export function safeFileName(name: string): string {
   const cleaned = stripUnsafeCharacters(name, '-').trim()
   return cleaned === '' ? 'database' : cleaned
 }
 
-/** True when bytes start with the SQLite file header. */
 export function hasSqliteHeader(bytes: Uint8Array): boolean {
   if (bytes.byteLength < SQLITE_HEADER.length) return false
   for (let index = 0; index < SQLITE_HEADER.length; index++) {
@@ -707,13 +634,11 @@ export function hasSqliteHeader(bytes: Uint8Array): boolean {
   return true
 }
 
-/** Close the live connection but keep metadata (tests / hot reload). */
 export function closeLiveDatabase(): void {
   liveDatabase?.close()
   liveDatabase = null
 }
 
-/** Full module-state reset — tests only. Persistence is not touched. */
 export function resetDatabaseManagerForTests(): void {
   liveDatabase?.close()
   liveDatabase = null

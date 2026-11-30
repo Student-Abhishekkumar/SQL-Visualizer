@@ -33,9 +33,6 @@ function traceOf(sql: string): VisualizationTrace {
 
 function expectTerminalLifecycle(trace: VisualizationTrace, operations: VisualizedStage[]): void {
   const graph = buildFlowGraph(trace)
-  // The DML target table is a real input, not an operation: it is represented
-  // once as the target source plus its TARGET rows node, and must not be
-  // duplicated as an operation node.
   const expectedOperations =
     trace.dml !== undefined ? operations.filter((stage) => stage !== 'TARGET') : operations
   expect(graph.nodes.filter((node) => node.kind === 'operation').map((node) => node.stage)).toEqual(expectedOperations)

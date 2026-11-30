@@ -28,7 +28,6 @@ interface EditorToolbarProps {
   isRunning: boolean
 }
 
-/** Run / format / clear / examples / visualize / reset actions above the editor. */
 export function EditorToolbar({
   onRun,
   onFormat,
@@ -93,7 +92,6 @@ export function EditorToolbar({
     options[next]?.focus()
   }
 
-  /** Roving arrow-key navigation across the example list. */
   const handleExamplesListKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     const options = examplesListRef.current?.querySelectorAll<HTMLButtonElement>(
       '[role="option"]',

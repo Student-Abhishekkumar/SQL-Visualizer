@@ -1,12 +1,3 @@
-/**
- * Collision-safe SQLite row identity and comparison helpers.
- *
- * `rowKey` is used for exact set/group identity. `valuesEqual` is the
- * parity comparator and intentionally keeps the existing small floating-
- * point tolerance for aggregate results. Ordered and unordered validation
- * both use `rowsEqual`/`rowsMatchUnordered`, so their semantics agree.
- */
-
 const RELATIVE_EPSILON = 1e-9
 
 function numberKey(value: number): string {
@@ -14,8 +5,6 @@ function numberKey(value: number): string {
   if (value === 0) return '0'
   if (value === Number.POSITIVE_INFINITY) return 'Infinity'
   if (value === Number.NEGATIVE_INFINITY) return '-Infinity'
-  // Seventeen significant digits round-trip an IEEE-754 double without
-  // relying on locale-specific or lossy display formatting.
   return value.toPrecision(17)
 }
 
@@ -25,7 +14,6 @@ function bytesKey(bytes: Uint8Array): string {
   return hex
 }
 
-/** Type-tagged, unambiguous encoding for one SQLite value. */
 function valueKey(value: unknown): string {
   if (value === null || value === undefined) return 'null'
   if (typeof value === 'number') return `number:${numberKey(value)}`
@@ -36,12 +24,10 @@ function valueKey(value: unknown): string {
   throw new TypeError(`Unsupported SQLite value type: ${Object.prototype.toString.call(value)}`)
 }
 
-/** Canonical identity for a complete row, including column boundaries. */
 export function rowKey(values: readonly unknown[]): string {
   return `[${values.map(valueKey).join('|')}]`
 }
 
-/** Strict type-aware equality with the documented parity float tolerance. */
 export function valuesEqual(a: unknown, b: unknown): boolean {
   if (typeof a === 'number' && typeof b === 'number') {
     if (a === b) return true
@@ -53,13 +39,11 @@ export function valuesEqual(a: unknown, b: unknown): boolean {
   return valueKey(a) === valueKey(b)
 }
 
-/** Compare two complete rows positionally, including their column counts. */
 export function rowsEqual(a: readonly unknown[], b: readonly unknown[]): boolean {
   if (a.length !== b.length) return false
   return a.every((value, index) => valuesEqual(value, b[index]))
 }
 
-/** Multiset equality using the same comparator as ordered validation. */
 export function rowsMatchUnordered(
   simulated: readonly (readonly unknown[])[],
   actual: readonly (readonly unknown[])[],

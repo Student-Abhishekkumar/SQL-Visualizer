@@ -1,11 +1,3 @@
-/**
- * Minimal Chrome DevTools Protocol driver for the browser QA suite.
- *
- * Uses only Node built-ins (global WebSocket, fetch, child_process), so the
- * repository gains no browser-automation dependency. It drives a real headless
- * Chrome/Edge, captures console errors, failed requests and screenshots, and
- * dispatches genuine input events (mouse, wheel, keyboard).
- */
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
@@ -89,12 +81,10 @@ class CdpConnection {
     try {
       this.socket.close()
     } catch {
-      /* already closed */
     }
   }
 }
 
-/** Browser-level lifecycle: launch, open a page target, shut down. */
 export async function launchBrowser({ port = 9333, width = 1600, height = 1000 } = {}) {
   const executable = resolveBrowserPath()
   const profile = await mkdtemp(join(tmpdir(), 'sqlviz-browser-qa-'))
@@ -130,7 +120,6 @@ export async function launchBrowser({ port = 9333, width = 1600, height = 1000 }
         break
       }
     } catch {
-      /* not listening yet */
     }
     await sleep(150)
   }
@@ -160,13 +149,11 @@ export async function launchBrowser({ port = 9333, width = 1600, height = 1000 }
           child.kill('SIGKILL')
         }
       } catch {
-        /* best effort */
       }
     },
   }
 }
 
-/** One attached page target with convenience helpers. */
 export class Page {
   constructor(connection, sessionId, targetId, viewport) {
     this.connection = connection
@@ -289,7 +276,6 @@ export class Page {
     throw new Error(`Timed out waiting for: ${label}${lastError ? ` (last error: ${lastError.message})` : ''}`)
   }
 
-  /** Centre point of the first element matching a selector, or null. */
   async rect(selector) {
     return this.evaluate(`(() => {
       const element = document.querySelector(${JSON.stringify(selector)})

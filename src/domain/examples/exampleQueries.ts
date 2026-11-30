@@ -1,24 +1,11 @@
-/**
- * Executable example queries for the University Database.
- * Every example runs against the seeded sample data.
- */
 export interface ExampleQuery {
   id: string
   title: string
   description: string
   sql: string
-  /**
-   * True when the visualization engine supports this query end to end
-   * (single SELECT over the supported pipeline). The Examples menu can
-   * use this to point users at visualizable demos.
-   */
   visualizable?: boolean
 }
 
-/**
- * The seven canonical Stage 2 visualization examples. Each exercises a
- * different pipeline stage combination and is validated against SQLite.
- */
 export const VISUALIZATION_EXAMPLES: ExampleQuery[] = [
   {
     id: 'viz-where',
@@ -192,5 +179,4 @@ SELECT * FROM clubs;`,
   },
 ]
 
-/** Query shown in the editor on first visit. */
 export const DEFAULT_QUERY = EXAMPLE_QUERIES[1]?.sql ?? 'SELECT * FROM employees;'

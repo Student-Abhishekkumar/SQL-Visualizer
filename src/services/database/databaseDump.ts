@@ -2,7 +2,6 @@ import type { DatabaseSchema } from '../../types/database'
 import { quoteIdentifier, quoteLiteral } from './schemaService'
 import type { SQLiteDatabase } from './sqliteService'
 
-/** Explicit export failure; callers must not download a partial SQL dump. */
 export class SqlDumpError extends Error {
   readonly tableName: string
 
@@ -16,13 +15,6 @@ export class SqlDumpError extends Error {
   }
 }
 
-/**
- * Human-readable SQL dump generation.
- *
- * This intentionally produces a *script* (`CREATE TABLE`, `INSERT`, then
- * indexes/views/triggers) — never labelled as a native SQLite database
- * file. The binary `.sqlite` export lives in the database manager.
- */
 export function buildSqlDump(
   db: SQLiteDatabase,
   schema: DatabaseSchema,
@@ -68,7 +60,6 @@ export function buildSqlDump(
     lines.push('')
   }
 
-  // Indexes (explicit only — auto-created index SQL is null).
   const indexes = db.queryAll(
     `SELECT sql FROM sqlite_master
      WHERE type = 'index' AND sql IS NOT NULL AND name NOT LIKE 'sqlite_%'
@@ -117,7 +108,6 @@ export function buildSqlDump(
   return lines.join('\n')
 }
 
-/** Format one SQLite value as a SQL literal. */
 export function formatSqlValue(value: unknown): string {
   if (value === null || value === undefined) return 'NULL'
   if (typeof value === 'number') {

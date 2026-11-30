@@ -32,7 +32,6 @@ describe('ResultsTable', () => {
     expect(screen.getByText('salary')).toBeInTheDocument()
     expect(screen.getByText('Rahul')).toBeInTheDocument()
     expect(screen.getByText('45000')).toBeInTheDocument()
-    // One row-number cell per row in the first column.
     const rowNumbers = container.querySelectorAll('tbody tr td:first-child')
     expect(rowNumbers).toHaveLength(2)
     expect(rowNumbers[0]?.textContent).toBe('1')

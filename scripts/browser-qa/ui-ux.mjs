@@ -1,4 +1,3 @@
-/** Real-browser UI/UX audit: all target viewports, workflows and touch gestures. */
 import { spawn } from 'node:child_process'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'

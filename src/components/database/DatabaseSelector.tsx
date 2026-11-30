@@ -11,10 +11,6 @@ import { useDatabaseStore } from '../../store/databaseStore'
 import { useUIStore } from '../../store/uiStore'
 import { tableSummary } from './format'
 
-/**
- * Top-bar database selector: shows the active database and offers a
- * fast switch list plus an entry point to the full Database Manager.
- */
 export function DatabaseSelector() {
   const databases = useDatabaseStore((state) => state.databases)
   const activeDatabaseId = useDatabaseStore((state) => state.activeDatabaseId)

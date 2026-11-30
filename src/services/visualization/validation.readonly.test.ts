@@ -102,7 +102,6 @@ describe('Visualize read-only enforcement', () => {
     expect(outcome.simulation.ok).toBe(true)
     expect(outcome.execution).toBeNull()
     expect(outcome.validation?.validated).toBe(true)
-    // The active connection's executor is never used for the preview.
     expect(executeSpy).not.toHaveBeenCalled()
     expect(rows()).toEqual(beforeRows)
     expect(schema()).toEqual(beforeSchema)

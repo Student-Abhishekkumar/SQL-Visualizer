@@ -30,26 +30,6 @@ import type { FlowElementStatus, FlowGraphNode } from '../../../types/flowGraph'
 import type { VisualizationTrace } from '../../../types/visualization'
 import { accentColor, nodeAccentKey } from './nodeAccent'
 
-/**
- * Floating Node Inspector — a draggable, resizable data-inspection
- * window that opens over the flow canvas when a node is selected.
- *
- * All content is resolved from the immutable trace by
- * `inspectNode`; this component owns only presentation and the
- * window interaction model (drag, eight-way resize, maximize).
- *
- * The window has three explicit modes, owned by the workspace so they
- * survive node switches and playback updates:
- *  - `expanded`  — the full draggable/resizable window
- *  - `collapsed` — header-only, with the content removed from the layout
- *  - `minimized` — hidden completely, represented by the inspector dock
- *
- * Geometry is also workspace-owned: the popup never stores its own
- * position or size, so switching nodes, collapsing and restoring cannot
- * lose the last full rectangle.
- */
-
-/** Height of the title bar; also the height of the header-only window. */
 export const INSPECTOR_HEADER_HEIGHT = 52
 const PAGE_SIZE = 25
 
@@ -81,15 +61,10 @@ const STATUS_DOT: Record<FlowElementStatus, string> = {
 interface FloatingNodeInspectorProps {
   node: FlowGraphNode
   trace: VisualizationTrace
-  /** Current playback status of the node, for the overview. */
   status?: FlowElementStatus
-  /** False while the node's real data has not been produced yet. */
   revealed?: boolean
-  /** Persisted window rectangle (clamped by the workspace). */
   rect: WindowRect
-  /** Available workspace size, used to clamp drag/resize. */
   bounds: WindowBounds
-  /** Current window mode (expanded, header-only or docked). */
   mode: InspectorWindowMode
   onModeChange: (mode: InspectorWindowMode) => void
   onRectChange: (rect: WindowRect) => void
@@ -102,15 +77,11 @@ interface InteractionState {
   pointerId: number
   startX: number
   startY: number
-  /** The currently visible rectangle (header-only when collapsed). */
   startRect: WindowRect
-  /** Saved expanded height, so a collapsed drag never overwrites it. */
   expandedHeight: number
-  /** Latest rectangle of the gesture, committed on release. */
   lastRect: WindowRect
 }
 
-/** Paginated table so a capped 500-row snapshot stays responsive. */
 function PaginatedTable({ table }: { table: InspectionTable }) {
   const [page, setPage] = useState(0)
   const pageCount = Math.max(1, Math.ceil(table.rows.length / PAGE_SIZE))
@@ -232,9 +203,6 @@ export function FloatingNodeInspector({
 }: FloatingNodeInspectorProps) {
   const [tab, setTab] = useState<InspectorTab>('overview')
   const [maximized, setMaximized] = useState(false)
-  // In-flight drag/resize rectangle. Kept local so a pointermove only
-  // re-renders this popup, never the workspace/canvas under it; the result
-  // is committed to the workspace-owned rect once the gesture ends.
   const [liveRect, setLiveRect] = useState<WindowRect | null>(null)
   const interactionRef = useRef<InteractionState | null>(null)
 
@@ -245,11 +213,6 @@ export function FloatingNodeInspector({
   const collapsed = mode === 'collapsed'
   const minimized = mode === 'minimized'
   const fullRect = useMemo(() => maximizeRect(bounds), [bounds])
-  // `rect` is the saved expanded geometry. The visible rectangle is
-  // derived from it: collapsed mode keeps the width/position but its real
-  // height is the header, so no invisible expanded area survives. The
-  // visible rectangle is clamped itself, so a saved position from the
-  // other mode can never place content outside the workspace.
   const baseRect = maximized ? fullRect : (liveRect ?? rect)
   const displayRect: WindowRect = clampPosition(
     collapsed ? { ...baseRect, height: INSPECTOR_HEADER_HEIGHT } : baseRect,
@@ -261,14 +224,9 @@ export function FloatingNodeInspector({
     edge: ResizeEdge | null,
     event: React.PointerEvent<HTMLElement>,
   ): void => {
-    // Only a maximized window refuses to move: it is pinned to the
-    // workspace. A collapsed window is still a real header bar, so it
-    // must remain draggable exactly like the expanded window.
     if (kind === 'move' && maximized) return
     event.preventDefault()
     event.stopPropagation()
-    // Drag against the CURRENT visible box. Collapsed mode must clamp
-    // using the header height, never the saved expanded height.
     interactionRef.current = {
       kind,
       edge,
@@ -282,7 +240,6 @@ export function FloatingNodeInspector({
     try {
       event.currentTarget.setPointerCapture?.(event.pointerId)
     } catch {
-      // jsdom and some browsers throw when capture is unsupported.
     }
   }
 
@@ -307,8 +264,6 @@ export function FloatingNodeInspector({
     interactionRef.current = null
     setLiveRect(null)
     if (interaction.lastRect !== interaction.startRect) {
-      // Moving a collapsed window changes only its position: commit the
-      // saved expanded height so expanding restores the exact size.
       const committed =
         collapsed && interaction.kind === 'move'
           ? { ...interaction.lastRect, height: interaction.expandedHeight }
@@ -318,7 +273,6 @@ export function FloatingNodeInspector({
     try {
       event.currentTarget.releasePointerCapture?.(interaction.pointerId)
     } catch {
-      // Capture may already be released by the browser.
     }
   }
 
@@ -650,7 +604,6 @@ function DetailRow({
   )
 }
 
-/** Inset handle geometry so no handle is clipped by the window border. */
 function resizeHandleStyle(edge: ResizeEdge): React.CSSProperties {
   const size = edge.length === 2 ? 12 : 8
   const style: React.CSSProperties = {

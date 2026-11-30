@@ -6,14 +6,6 @@ import { traceUpstreamPath } from './flowPath'
 import { blocksOf } from './queryBlocks'
 import { simulateQuery, type SimulationOptions, type TableData } from './simulator'
 
-/**
- * IN / NOT IN / EXISTS / NOT EXISTS subqueries.
- *
- * Every block is simulated through the existing query-block machinery:
- * its real rows are evaluated once, registered as a nested input, and the
- * outer WHERE evaluates the operator with SQLite three-valued logic.
- */
-
 const departments: TableData = {
   columns: ['id', 'department_name'],
   rows: [
@@ -119,7 +111,6 @@ describe('IN / EXISTS interpretation', () => {
          WHERE department_id NOT IN (SELECT id FROM departments WHERE id = 1)
          ORDER BY id`,
       )
-      // John (department_id NULL) is UNKNOWN, so NOT IN excludes him.
       expect(ids(trace)).toEqual([3, 4, 6, 7, 8])
     })
 
@@ -134,8 +125,6 @@ describe('IN / EXISTS interpretation', () => {
          WHERE department_id NOT IN (SELECT id FROM departments WHERE id > 100)
          ORDER BY id`,
       )
-      // SQLite short-circuits the empty set: NOT IN is TRUE even for a
-      // NULL left operand.
       expect(ids(notInTrace)).toEqual([1, 2, 3, 4, 5, 6, 7, 8])
     })
 
@@ -146,7 +135,6 @@ describe('IN / EXISTS interpretation', () => {
            SELECT department_id FROM employees WHERE department_id IS NULL
          )`,
       )
-      // The only member is NULL, so every comparison is UNKNOWN.
       expect(ids(trace)).toEqual([])
     })
 
@@ -266,8 +254,6 @@ describe('IN / EXISTS interpretation', () => {
         ),
       ).toBe(true)
 
-      // Upstream tracing from the outer WHERE reaches through the IN block
-      // into the CTE it reads.
       const traced = traceUpstreamPath(graph, 'op-WHERE')
       expect(traced.nodeIds.has(`${inBlock.id}-data-FROM`)).toBe(true)
       expect(traced.nodeIds.has(`${cte.id}-data-SELECT`)).toBe(true)

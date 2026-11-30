@@ -9,13 +9,6 @@ import {
   type ThemeId,
 } from '../../theme/themes'
 
-/**
- * Compact nine-theme dropdown for the top navigation.
- *
- * The panel is fixed-positioned from the trigger's rect so it stays inside
- * the viewport on mobile, and it supports arrow-key navigation, Escape,
- * outside-click dismissal and focus restoration.
- */
 export function ThemeMenu() {
   const theme = useUIStore((state) => state.theme)
   const setTheme = useUIStore((state) => state.setTheme)

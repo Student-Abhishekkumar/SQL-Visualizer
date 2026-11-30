@@ -24,13 +24,10 @@ describe('createLazySlice', () => {
       .mockResolvedValue({ default: Loaded })
     const slice = createLazySlice(loader)
 
-    // First render consumes the first attempt; the retry below is a second one.
     const before = slice.component()
     await expect(slice.retry()).rejects.toThrow('Failed to fetch dynamically imported module')
     const afterFailure = slice.component()
 
-    // A rejected React.lazy promise can never resolve again, so recovery must
-    // hand back a different component, not the same one.
     expect(afterFailure).not.toBe(before)
 
     await expect(slice.retry()).resolves.toBeUndefined()

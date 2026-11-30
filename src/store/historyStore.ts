@@ -11,11 +11,6 @@ import {
   saveSavedQuery,
 } from '../services/persistence/persistenceService'
 
-/**
- * Query history and saved queries, persisted to IndexedDB.
- * History stores metadata only — never result sets.
- */
-
 function newId(): string {
   if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
     return crypto.randomUUID()
@@ -48,9 +43,6 @@ export const useHistoryStore = create<HistoryState>()((set, get) => ({
       loadSavedQueries(),
     ])
     set((state) => {
-      // Keep entries recorded while IndexedDB hydration was in flight. The
-      // current in-memory entries come first so timestamp ties keep the
-      // newest local insertion ahead of older persisted records.
       const byId = new Map<string, HistoryEntry>()
       for (const entry of [...state.history, ...history]) {
         if (!byId.has(entry.id)) byId.set(entry.id, entry)

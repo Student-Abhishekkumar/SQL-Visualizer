@@ -1,20 +1,5 @@
 import type { LoaderAccent } from '../common/canvasLoaderLayout'
 
-/**
- * The living query network — composition model for the website entrance.
- *
- * This is deliberately a separate model from `canvasLoaderLayout` (which
- * drives the application loader): the entrance needs a full-viewport network
- * with three visual layers, a reserved brand band that no card may enter, and
- * travelling data signals. Node cards still use the Canvas card anatomy
- * (.cl-node) so the entrance and the product share one visual language.
- *
- * Everything here is deterministic so the layout can be unit-tested:
- *  - no card or pill may intersect the reserved brand band,
- *  - every edge references existing nodes,
- *  - every box stays inside the virtual canvas.
- */
-
 export type EntranceMode = 'desktop' | 'compact' | 'tablet' | 'phone' | 'landscape'
 export type NodeKind = 'primary' | 'secondary' | 'peripheral'
 export type EdgeWeight = 'pipeline' | 'bridge' | 'faint'
@@ -51,9 +36,7 @@ export interface EntranceEdgeSpec {
   toSide?: Side
   label?: string
   dashed?: boolean
-  /** Bow the wire further out; 1 is the default. */
   bulge?: number
-  /** Explicit polyline waypoints (used for rail routing on phones). */
   via?: Array<{ x: number; y: number }>
   signal?: boolean
 }
@@ -83,7 +66,6 @@ export interface EntranceNetwork {
   mode: EntranceMode
   width: number
   height: number
-  /** Reserved foreground area for the wordmark, in virtual units. */
   brand: Rect
   nodes: EntranceNode[]
   edges: EntranceEdge[]
@@ -206,14 +188,6 @@ function link(
 ): EntranceEdgeSpec {
   return { id, from, to, weight, accent: 'select', ...extra }
 }
-
-/* ------------------------------------------------------------------ */
-/* Compositions                                                        */
-/*                                                                     */
-/* Each mode reserves a brand band (no card may enter it) and arranges  */
-/* the query as a ring around the wordmark: sources and execution on    */
-/* top, aggregation and output below.                                   */
-/* ------------------------------------------------------------------ */
 
 const DESKTOP: ModeSpec = {
   width: 1600,
@@ -547,10 +521,6 @@ function dotLinks(pairs: Array<[string, string]>): EntranceEdgeSpec[] {
   }))
 }
 
-/* ------------------------------------------------------------------ */
-/* Geometry                                                           */
-/* ------------------------------------------------------------------ */
-
 type Point = { x: number; y: number }
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
@@ -654,7 +624,6 @@ interface EdgeShape {
   d: string
   arrow: { x: number; y: number; angle: number }
   mid: Point
-  /** Sample the wire at t∈[0,1] from start to end (used to place labels). */
   at: (t: number) => Point
 }
 
@@ -724,10 +693,6 @@ function shapeEdge(
   return { d, arrow: { x: end.x, y: end.y, angle }, mid, at }
 }
 
-/* ------------------------------------------------------------------ */
-/* Builder                                                            */
-/* ------------------------------------------------------------------ */
-
 const PERIPHERAL_DELAY = 0.03
 const SECONDARY_DELAY = 0.14
 const PRIMARY_DELAY = 0.26
@@ -787,8 +752,6 @@ export function buildEntranceNetwork(mode: EntranceMode): EntranceNetwork {
     }
 
     if (edge.label !== undefined && edge.via === undefined) {
-      // A wire tag is only placed where it is legible: never inside the
-      // wordmark's reserved band and never on top of a card or pill.
       const width = edge.label.length * 5.6 + 14
       const band = spec.brand
       for (const t of [0.5, 0.34, 0.22, 0.66, 0.14]) {

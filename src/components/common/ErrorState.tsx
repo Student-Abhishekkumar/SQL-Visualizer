@@ -11,7 +11,6 @@ interface ErrorStateProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title'> 
   retryLabel?: string
 }
 
-/** Local error presentation with an optional, explicit recovery action. */
 export function ErrorState({
   title,
   headingLevel = 2,

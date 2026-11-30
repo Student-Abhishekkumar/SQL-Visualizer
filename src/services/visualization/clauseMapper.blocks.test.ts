@@ -2,12 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { mapQueryClauses, spanOfStage } from './clauseMapper'
 import type { NestedQueryTrace } from '../../types/visualization'
 
-/**
- * Occurrence- and block-aware clause mapping. The outer and inner query
- * share clause keywords; each occurrence must resolve to its own real
- * source range in the correct block.
- */
-
 function block(id: string, sql: string): NestedQueryTrace {
   return {
     id,
@@ -90,8 +84,6 @@ describe('mapQueryClauses — multiple occurrences and blocks', () => {
     const selects = spans.filter((span) => span.stage === 'SELECT')
     expect(selects.map((span) => span.blockId)).toEqual(['q1', 'q2', 'q3'])
     const whiles = spans.filter((span) => span.stage === 'WHERE')
-    // Root WHERE plus one WHERE per subquery is absent here (no inner WHERE),
-    // so exactly one outer WHERE is mapped.
     expect(whiles.map((span) => span.blockId)).toEqual(['q1'])
     expect(spanOfStage(spans, 'SELECT', 'q2')?.stageKey).toBe('q2:SELECT')
     expect(spanOfStage(spans, 'SELECT', 'q3')?.stageKey).toBe('q3:SELECT')

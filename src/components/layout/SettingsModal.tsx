@@ -12,7 +12,6 @@ interface SettingsModalProps {
   open: boolean
 }
 
-/** Settings: theme, database reset, history maintenance, engine info. */
 export function SettingsModal({ open }: SettingsModalProps) {
   const reducedEffects = useUIStore((state) => state.reducedEffects)
   const toggleReducedEffects = useUIStore((state) => state.toggleReducedEffects)

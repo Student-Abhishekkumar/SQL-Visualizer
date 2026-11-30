@@ -1,23 +1,3 @@
-/**
- * Logical execution simulator (Stage 2, Milestone 2.3).
- *
- * Processes real table data through the logical SQL pipeline
- * FROM → JOIN → WHERE → GROUP BY → HAVING → SELECT → DISTINCT →
- * ORDER BY → LIMIT and emits a deterministic, ordered, serializable
- * event trace with immutable snapshots per stage.
- *
- * Guarantees:
- * - Data comes exclusively from the provided accessor (the live SQLite
- *   database in the app) — nothing is hardcoded or mocked.
- * - The simulation never mutates database state.
- * - Unsupported or unresolvable constructs abort the simulation with
- *   explicit reasons instead of producing misleading traces.
- * - Row identities (`VisualizedRow.id`) are stable across stages and
- *   never derived from array positions that can move.
- * - Snapshot/event generation is capped (row/event limits); truncation
- *   is always reported and never affects real SQLite results.
- */
-
 import { interpretQuery, structureText, type Expression, type QueryStructure, type SelectItem, type StarExpr, type SubqueryExpr } from './astInterpreter'
 import { rowKey } from './rowIdentity'
 import { detectCorrelation } from './correlation'
@@ -54,15 +34,10 @@ import type {
 } from '../../types/visualization'
 import type { TableData } from './tableData'
 
-// Re-exported so existing consumers can keep importing the data contract
-// from the simulator while the implementation lives in a neutral module.
 export type { TableData }
 
-/** Options that bound the cost of simulation. */
 export interface SimulationOptions {
-  /** Maximum source/joined rows kept in the trace. Default 500. */
   maxRows?: number
-  /** Maximum fine-grained events. Default 2000. */
   maxEvents?: number
 }
 
@@ -73,17 +48,6 @@ export type SimulationOutcome =
   | { ok: true; trace: VisualizationTrace }
   | { ok: false; reasons: string[] }
 
-// ---------------------------------------------------------------------------
-// Internal row model
-// ---------------------------------------------------------------------------
-
-/**
- * A row in the simulated pipeline: stable id plus values aligned with
- * the current resolution labels. Group rows additionally carry the
- * group ordinal, key values, and a representative source row (SQLite
- * picks an arbitrary row for bare columns — we deterministically pick
- * the first row of the group).
- */
 interface SimRow {
   id: string
   values: unknown[]
@@ -93,32 +57,17 @@ interface SimRow {
 }
 
 interface SimState {
-  /** Labels used for column resolution (qualified where aliases exist). */
   columnLabels: string[]
-  /** Display labels for snapshots (bare names where unambiguous). */
   displayLabels: string[]
-  /** SQLite output names for source columns, aligned with `columnLabels`. */
   sourceColumnNames: string[]
-  /** Affinity/collation metadata aligned with `columnLabels`. */
   columnMeta: ColumnMeta[]
   rows: SimRow[]
-  /** True when this block's own FROM/JOIN dropped rows for display. */
   truncated: boolean
-  /**
-   * True when the dataset is not the complete relation: own display cap
-   * or an incomplete CTE / nested query input. Kept separate from
-   * `truncated`, which only describes this block's own cap.
-   */
   incomplete: boolean
-  /** Accumulated causes of `incomplete`, including upstream CTEs. */
   incompleteReasons: string[]
-  /** Values of nested query blocks, keyed by SubqueryExpr.id. */
   subqueryValues?: ReadonlyMap<string, unknown>
-  /** Output metadata of nested blocks, keyed by SubqueryExpr.id. */
   subqueryColumnMeta?: ReadonlyMap<string, ColumnMeta>
-  /** Aggregates per group index, keyed by aggregate expression text. */
   aggregateValues?: Map<number, Record<string, unknown>>
-  /** Groups produced by GROUP BY, kept in creation order. */
   groups?: GroupSnapshot[]
   groupByExpressions?: Expression[]
 }
@@ -126,21 +75,18 @@ interface SimState {
 interface BuildEvent {
   type: VisualizationEvent['type']
   stage: VisualizationEvent['stage']
-  /** Non-final compound operation key used to order repeated stages. */
   compoundOperationId?: string
   description: string
   payload?: VisualizationEvent['payload']
   snapshot?: VisualizationEvent['snapshot']
 }
 
-/** A projected output row plus the context for resolving ORDER BY. */
 interface ProjectedRow {
   id: string
   values: unknown[]
   sortContext: RowContext
 }
 
-/** Errors that abort the whole simulation with explicit reasons. */
 class SimulationAbort extends Error {
   reasons: string[]
   constructor(reasons: string[]) {
@@ -149,10 +95,6 @@ class SimulationAbort extends Error {
     this.name = 'SimulationAbort'
   }
 }
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
 
 function evaluationMessage(error: unknown, where: string): string {
   if (error instanceof EvaluationError) {
@@ -168,7 +110,6 @@ function displayLabelForItem(item: SelectItem): string {
   return expr.text
 }
 
-/** Sort comparator implementing SQLite NULL ordering (NULLs smallest). */
 function sortCompare(
   a: unknown,
   b: unknown,
@@ -203,7 +144,6 @@ function splitDisplayLabel(label: string): { table: string | null; name: string 
   return { table: null, name: label }
 }
 
-/** Stable, duplicate-free list of incompleteness reasons. */
 function uniqueReasons(reasons: readonly string[]): string[] {
   const seen = new Set<string>()
   const unique: string[] = []
@@ -216,11 +156,6 @@ function uniqueReasons(reasons: readonly string[]): string[] {
   return unique
 }
 
-/**
- * Why a source relation is incomplete. A CTE is named so downstream
- * inspectors can identify the upstream block responsible, even when the
- * CTE itself inherited the incompleteness from an earlier one.
- */
 function sourceIncompleteReason(relation: ResolvedRelation): string {
   if (relation.cte !== null) {
     const causes = relation.incompleteReasons.length > 0
@@ -231,14 +166,9 @@ function sourceIncompleteReason(relation: ResolvedRelation): string {
   return relation.incompleteReasons[0] ?? 'The source relation is incomplete.'
 }
 
-/** Why this block's own display cap applies (never a SQLite result cap). */
 function capReason(name: string, shown: number, total: number): string {
   return `"${name}" was capped at ${shown} of ${total} rows for visualization; SQLite processes every row.`
 }
-
-// ---------------------------------------------------------------------------
-// FROM / JOIN
-// ---------------------------------------------------------------------------
 
 function loadFrom(
   structure: QueryStructure,
@@ -354,18 +284,6 @@ function joinStage(
   })
 }
 
-// ---------------------------------------------------------------------------
-// Clause alias resolution
-// ---------------------------------------------------------------------------
-
-/**
- * SQLite prefers a source column when an output alias has the same name.
- * An alias is used only when the unqualified name is absent from the source
- * scope. Substitution is structural, so `WHERE i + 1 > 2` evaluates the
- * aliased expression instead of treating the alias as a string. Substituted
- * expressions are not re-resolved, matching SQLite's rule that aliases are
- * not visible inside other output expressions.
- */
 function resolveClauseAliases(
   expr: Expression,
   selectItems: readonly SelectItem[],
@@ -440,10 +358,6 @@ function resolveClauseAliases(
   return walk(expr, true)
 }
 
-// ---------------------------------------------------------------------------
-// WHERE
-// ---------------------------------------------------------------------------
-
 function whereStage(
   state: SimState,
   structure: QueryStructure,
@@ -498,10 +412,6 @@ function whereStage(
   return filtered
 }
 
-// ---------------------------------------------------------------------------
-// GROUP BY / aggregates / HAVING
-// ---------------------------------------------------------------------------
-
 function computeAggregates(
   rows: SimRow[],
   structure: QueryStructure,
@@ -527,11 +437,6 @@ function computeAggregates(
   return result
 }
 
-/**
- * Build the evaluation context for a group row: the representative row's
- * values plus the group's computed aggregates. Bare columns therefore
- * resolve like SQLite's arbitrary-row behavior.
- */
 function groupContext(state: SimState, row: SimRow): RowContext {
   const groupIndex = row.groupIndex ?? 0
   const aggregates = state.aggregateValues?.get(groupIndex) ?? {}
@@ -559,7 +464,6 @@ function groupStage(
   )
 
   if (groupBy.length === 0) {
-    // Implicit single group over all rows (SQLite behavior).
     const allRows = [...state.rows]
     const aggregateValues = computeAggregates(
       allRows,
@@ -595,8 +499,6 @@ function groupStage(
 
   const buckets = new Map<string, { keyValues: unknown[]; rows: SimRow[] }>()
   const orderedKeys: string[] = []
-  // Collation is fixed per GROUP BY term, so it is resolved once. It may
-  // abort (unsupported declared collation) before any row is grouped.
   const emptyContext = contextOf(
     state.columnLabels,
     state.columnLabels.map(() => null),
@@ -729,11 +631,6 @@ function havingStage(
   return removed
 }
 
-// ---------------------------------------------------------------------------
-// SELECT projection
-// ---------------------------------------------------------------------------
-
-/** Resolve `*` / `table.*` to the source columns visible in this block. */
 function starColumnIndexes(star: StarExpr, state: SimState): number[] {
   const qualifier = star.table === null ? null : star.table.toLowerCase()
   const indexes: number[] = []
@@ -751,11 +648,8 @@ function starColumnIndexes(star: StarExpr, state: SimState): number[] {
 }
 
 function projectRows(state: SimState, structure: QueryStructure): {
-  /** Qualified labels used for intermediate snapshots and resolution. */
   columns: string[]
-  /** SQLite-compatible output names exposed as the block's final columns. */
   outputColumns: string[]
-  /** Affinity/collation of each output column, aligned with `columns`. */
   outputMeta: ColumnMeta[]
   rows: ProjectedRow[]
 } {
@@ -814,10 +708,6 @@ function projectRows(state: SimState, structure: QueryStructure): {
   return { columns, outputColumns, outputMeta, rows }
 }
 
-// ---------------------------------------------------------------------------
-// DISTINCT / ORDER BY
-// ---------------------------------------------------------------------------
-
 function assertSupportedOutputCollations(
   outputMeta: ReadonlyArray<ColumnMeta | undefined>,
   operation: string,
@@ -862,7 +752,6 @@ function distinctStage(
   return { unique, duplicates }
 }
 
-/** Resolve an ORDER BY term into a key extractor for projected rows. */
 function resolveSortKey(
   term: Expression,
   columns: string[],
@@ -880,7 +769,6 @@ function resolveSortKey(
     return meta?.collation ?? 'BINARY'
   }
 
-  // Ordinal reference: ORDER BY 1
   const target = term.kind === 'collate' ? term.operand : term
   if (target.kind === 'literal' && typeof target.value === 'number') {
     const ordinal = Math.trunc(target.value)
@@ -890,7 +778,6 @@ function resolveSortKey(
     return (row) => ({ value: row.values[ordinal - 1], collation: collationForOutput(ordinal - 1) })
   }
 
-  // Column reference: match an output label first (alias or column name).
   if (target.kind === 'column') {
     const wanted = target.name.toLowerCase()
     const wantedTable = target.table?.toLowerCase() ?? null
@@ -905,8 +792,6 @@ function resolveSortKey(
     }
   }
 
-  // Fall back to evaluating the expression against the row's own
-  // context (source row, or group representative + aggregates).
   return (row) => {
     try {
       return {
@@ -923,10 +808,6 @@ function resolveSortKey(
     }
   }
 }
-
-// ---------------------------------------------------------------------------
-// Snapshot builders
-// ---------------------------------------------------------------------------
 
 function snapshotOf(
   stage: StageSnapshot['stage'],
@@ -966,31 +847,19 @@ function toVisualizedProjected(rows: ProjectedRow[]): VisualizedRow[] {
   return rows.map((row) => ({ id: row.id, values: [...row.values] }))
 }
 
-// ---------------------------------------------------------------------------
-// Nested query blocks
-// ---------------------------------------------------------------------------
-
-/**
- * State shared by one top-level simulation and the nested blocks it
- * evaluates. Nested results are cached and recorded once, so a scalar
- * subquery is never executed twice for the same outer query.
- */
 interface CteRuntimeResult {
   blockId: string
   name: string
   columns: string[]
   columnMeta: ColumnMeta[]
   rows: unknown[][]
-  /** True when the CTE's rows are not the complete relation. */
   incomplete: boolean
-  /** Why the CTE is incomplete (its own cap and/or upstream CTEs). */
   incompleteReasons: string[]
 }
 
 interface CteDeclaration {
   name: string
   blockId: string
-  /** Zero-based position in the WITH clause. */
   index: number
 }
 
@@ -998,45 +867,22 @@ interface SimulationRuntime {
   nested: NestedQueryTrace[]
   depth: number
   cache: Map<string, unknown>
-  /**
-   * Ancestor query blocks, outermost → innermost. Used to classify
-   * unqualified column references before a block runs.
-   */
   scopeStack: QueryStructure[]
-  /** CTE results visible at the current point in execution. */
   cteResults: Map<string, CteRuntimeResult>
-  /** Every CTE declared by the root statement (for forward-ref errors). */
   cteDeclarations: Map<string, CteDeclaration>
-  /** Number of CTEs that are visible right now (declaration order). */
   cteVisibility: number
-  /**
-   * Output metadata of every completed block, keyed by block id. Lets
-   * CTE/subquery/compound consumers inherit column affinity and collation
-   * without threading it through the public trace types.
-   */
   outputMeta: Map<string, ColumnMeta[]>
 }
 
-/** A physical table or a CTE result, resolved unambiguously by name. */
 interface ResolvedRelation {
   data: TableData
-  /** The CTE block that produced the rows, or null for a physical table. */
   cte: CteRuntimeResult | null
-  /** True when the relation's rows are not the complete result. */
   incomplete: boolean
-  /** Why the relation is incomplete (empty for physical tables). */
   incompleteReasons: string[]
 }
 
 const MAX_SUBQUERY_DEPTH = 6
 
-/**
- * Resolve a relation name with SQLite-like scoping:
- * 1. a visible CTE shadows a physical table of the same name;
- * 2. otherwise the physical database table is used;
- * 3. a name that only a not-yet-visible CTE declares is reported as a
- *    forward/self reference instead of silently reading the wrong data.
- */
 function resolveRelation(
   name: string,
   getTableData: (name: string) => TableData | null,
@@ -1077,19 +923,11 @@ function selectSummaryOf(structure: QueryStructure): string {
   return summary.length > 48 ? `${summary.slice(0, 45)}…` : summary
 }
 
-/** Stage where a source relation's rows are consumed (never a name guess). */
 function dependencyStageOf(table: TraceSourceTable): VisualizedStage {
   if (table.consumerStage !== null && table.consumerStage !== undefined) return table.consumerStage
   return table.role === 'cte' ? 'FROM' : 'SELECT'
 }
 
-/**
- * Direct dependencies of one block, derived only from the block's own
- * resolved source relations. A `cte` source is the CTE block that
- * produced the rows; a `subquery` source is a nested block (usually a
- * scalar) evaluated before this block's pipeline. Physical tables are
- * never dependencies, and names are irrelevant: ids come from resolution.
- */
 function directDependenciesOf(trace: VisualizationTrace): NestedQueryDependency[] {
   const dependencies: NestedQueryDependency[] = []
   const seen = new Set<string>()
@@ -1105,7 +943,6 @@ function directDependenciesOf(trace: VisualizationTrace): NestedQueryDependency[
   return dependencies
 }
 
-/** Duplicate dependency references (same block and consuming stage) collapse. */
 function dedupeDependencies(dependencies: NestedQueryDependency[]): NestedQueryDependency[] {
   const seen = new Set<string>()
   const unique: NestedQueryDependency[] = []
@@ -1118,7 +955,6 @@ function dedupeDependencies(dependencies: NestedQueryDependency[]): NestedQueryD
   return unique
 }
 
-/** Every nested block below `parentId`, direct and transitive. */
 function descendantBlocksOf(runtime: SimulationRuntime, parentId: string): NestedQueryTrace[] {
   const descendants: NestedQueryTrace[] = []
   const visit = (id: string): void => {
@@ -1132,12 +968,6 @@ function descendantBlocksOf(runtime: SimulationRuntime, parentId: string): Neste
   return descendants
 }
 
-/**
- * Dependencies of a CTE block: its own direct CTE/scalar reads plus
- * dependencies reached through scalar subqueries nested inside its body.
- * The transitive form records the scalar block that performed the read,
- * so the graph can wire the exact intermediate block as well.
- */
 function cteDependenciesOf(
   trace: VisualizationTrace,
   runtime: SimulationRuntime,
@@ -1159,14 +989,6 @@ function cteDependenciesOf(
   return dedupeDependencies(dependencies)
 }
 
-/**
- * Evaluate one nested query block through the same logical simulator and
- * record its real snapshots. The returned value matches how the block is
- * consumed:
- * - scalar: first row / first column (empty → NULL)
- * - in:     the list of first-column values (exactly one column required)
- * - exists: whether the block produced any row (column count is irrelevant)
- */
 function evaluateSubquery(
   subquery: SubqueryExpr,
   getTableData: (name: string) => TableData | null,
@@ -1175,9 +997,6 @@ function evaluateSubquery(
 ): unknown {
   if (runtime.cache.has(subquery.id)) return runtime.cache.get(subquery.id)
 
-  // Correlation is decided against the real column names of this block
-  // and its ancestors. Nothing is simulated for a correlated block: an
-  // explicit unsupported reason is better than a misleading trace.
   const relationData = (name: string): TableData | null =>
     resolveRelation(name, getTableData, runtime)?.data ?? null
   const correlation = detectCorrelation(subquery.query, runtime.scopeStack, relationData)
@@ -1257,8 +1076,6 @@ const trace = outcome.trace
     depth: subquery.query.depth,
     correlated: subquery.correlated,
     note,
-    // Nested playback uses the block's own real events. Each one is
-    // tagged with the block id, so it can never activate outer stages.
     events: trace.events.map((event) => ({
       ...event,
       blockId: subquery.query.id,
@@ -1274,7 +1091,6 @@ const trace = outcome.trace
   return value
 }
 
-/** Evaluate every nested block used by a query structure, once each. */
 function evaluateSubqueries(
   structure: QueryStructure,
   getTableData: (name: string) => TableData | null,
@@ -1296,13 +1112,6 @@ function evaluateSubqueries(
   return { values, columnMeta }
 }
 
-/**
- * Evaluate every CTE of the root WITH clause, in declaration order.
- * Each CTE is simulated through the same SELECT pipeline; its real
- * output is registered so later CTEs and the outer query read it as a
- * relation. Results are recorded as `kind: 'cte'` nested blocks with
- * their own snapshots, events and dependency metadata.
- */
 function evaluateCtes(
   structure: QueryStructure,
   getTableData: (name: string) => TableData | null,
@@ -1320,7 +1129,6 @@ function evaluateCtes(
   runtime.cteDeclarations = declarations
 
   structure.ctes.forEach((cte, index) => {
-    // Only earlier CTEs are in scope while this body runs.
     runtime.cteVisibility = index
     const sql = structureText(cte.query)
     const outcome = simulateQuery(sql, cte.query, getTableData, options, undefined, runtime)
@@ -1340,9 +1148,6 @@ function evaluateCtes(
     const columns = cte.columns !== null ? [...cte.columns] : [...trace.finalColumns]
     const rows = trace.finalRows.map((row) => ({ id: row.id, values: [...row.values] }))
 
-    // Dependencies are the earlier CTE blocks (and nested scalar blocks)
-    // this body actually read. Scalar descendants contribute transitive
-    // dependencies too, so upstream tracing can follow them.
     const dependencies = cteDependenciesOf(trace, runtime, cte.query.id)
 
     runtime.cteResults.set(cte.name.toLowerCase(), {
@@ -1389,18 +1194,10 @@ function evaluateCtes(
   runtime.cteVisibility = structure.ctes.length
 }
 
-// ---------------------------------------------------------------------------
-// Compound SELECT (set operations)
-// ---------------------------------------------------------------------------
-
-/** SQLite NULL-safe whole-row identity used by compound set operations. */
 function compoundValueKey(
   values: unknown[],
   columnMeta: ReadonlyArray<ColumnMeta | undefined>,
 ): string {
-  // NULLs compare equal for set-operation deduplication, integers and reals
-  // of the same numeric value are equal, and different storage classes stay
-  // distinct. The result columns' collations decide case folding.
   return rowKey(
     values.map((value, index) =>
       normalizeKeyValue(value, columnMeta[index]?.collation ?? 'BINARY'),
@@ -1414,7 +1211,6 @@ interface DistinctCompoundFold {
   excludedCount: number
 }
 
-/** Fold INTERSECT or EXCEPT over two real branch relations. */
 function foldDistinctCompoundRows(
   left: VisualizedRow[],
   right: VisualizedRow[],
@@ -1438,8 +1234,6 @@ function foldDistinctCompoundRows(
     })
   }
 
-  // Both sides are distinct relations for INTERSECT and EXCEPT. Record
-  // right-side duplicates too instead of hiding them inside a lookup Set.
   const rightKeys = new Set<string>()
   for (const row of right) {
     const key = compoundValueKey(row.values, outputMeta)
@@ -1491,7 +1285,6 @@ function foldDistinctCompoundRows(
   return { rows, removedRows, duplicates, excludedCount }
 }
 
-/** Beginner-friendly explanation of one actual compound operation. */
 function compoundOperationExplanation(
   operator: 'UNION' | 'UNION ALL' | 'INTERSECT' | 'EXCEPT',
   leftCount: number,
@@ -1512,20 +1305,6 @@ function compoundOperationExplanation(
   return `${inputs} EXCEPT kept only distinct left rows absent from the next input; it excluded ${excludedCount} matching left row${excludedCount === 1 ? '' : 's'} and removed ${duplicateCount} duplicate row${duplicateCount === 1 ? '' : 's'}. Corresponding NULL values compare equal.`
 }
 
-/**
- * Simulate a compound statement: every SELECT branch runs through the
- * ordinary pipeline as an independent query block, then the branches are
- * folded left-to-right into the shared COMPOUND stage.
- *
- * SQLite semantics implemented here:
- * - compound operators are left-associative, so `A UNION B UNION ALL C`
- *   is `(A UNION B) UNION ALL C`;
- * - UNION removes duplicate rows across the whole accumulated result,
- *   UNION ALL keeps every row, and INTERSECT / EXCEPT produce distinct
- *   rows using NULL-safe whole-row comparison;
- * - trailing ORDER BY / LIMIT belong to the compound result, not to the
- *   last branch.
- */
 function simulateCompoundQuery(
   sql: string,
   structure: QueryStructure,
@@ -1564,8 +1343,6 @@ function simulateCompoundQuery(
   let scopePushed = false
 
   try {
-    // The root WITH clause is evaluated once and is visible to every
-    // branch, exactly as SQLite scopes it across the compound.
     if (!nestedRun && structure.ctes.length > 0) {
       evaluateCtes(structure, getTableData, options, runtime)
     }
@@ -1658,7 +1435,6 @@ function simulateCompoundQuery(
       throw new SimulationAbort(['A compound SELECT has no branches to visualize.'])
     }
 
-    // --- fold the branches left-to-right ---------------------------------
     let rows: VisualizedRow[] = [...(branchRows[0] ?? [])]
     const operationTraces: CompoundOperationTrace[] = []
     const operationIncompleteReasons: string[] = []
@@ -1688,11 +1464,6 @@ function simulateCompoundQuery(
         operationDuplicates = folded.duplicates
         excludedCount = folded.excludedCount
       } else {
-        // UNION deduplicates the whole accumulated result, not just the
-        // incoming branch: `A UNION ALL B UNION C` removes duplicates that
-        // A/B themselves introduced. SQLite keeps the first representative
-        // within each input; a distinct right representative supersedes an
-        // equal left one (observable when NOCASE folds different spellings).
         const deduped: VisualizedRow[] = []
         const positions = new Map<string, number>()
         const removeDuplicate = (row: VisualizedRow): void => {
@@ -1780,7 +1551,6 @@ function simulateCompoundQuery(
     }
     currentCompoundOperationId = undefined
 
-    // --- display cap ------------------------------------------------------
     let truncated = false
     const incompleteReasons = uniqueReasons([
       ...branchIncompleteReasons,
@@ -1803,7 +1573,6 @@ function simulateCompoundQuery(
       throw new SimulationAbort(['A compound SELECT has no operations to visualize.'])
     }
 
-    // --- compound ORDER BY ------------------------------------------------
     let finalRows: VisualizedRow[] = rows
     let orderSnapshot: StageSnapshot | null = null
     let hasDeterministicOrder = false
@@ -1870,7 +1639,6 @@ function simulateCompoundQuery(
       )
     }
 
-    // --- compound LIMIT / OFFSET -----------------------------------------
     let limitSnapshot: StageSnapshot | null = null
     if (structure.limit !== null) {
       const offset = structure.limit.offset
@@ -2025,15 +1793,6 @@ function simulateCompoundQuery(
   }
 }
 
-// ---------------------------------------------------------------------------
-// Main entry point
-// ---------------------------------------------------------------------------
-
-/**
- * Simulate a single SELECT statement through the logical pipeline.
- * `getTableData` must return the real table contents (columns + rows).
- * Pass the capability from `analyzeCapability` to attach it to the trace.
- */
 export function simulateQuery(
   sql: string,
   structure: QueryStructure,
@@ -2071,20 +1830,13 @@ export function simulateQuery(
 
   let scopePushed = false
   try {
-    // CTEs are independent inputs: evaluate them before the outer query
-    // becomes a scope, so a CTE body can never be mistaken for a
-    // correlated subquery of the root.
     if (!nestedRun && structure.ctes.length > 0) {
       evaluateCtes(structure, getTableData, options, runtime)
     }
 
-    // This block is now the innermost scope; nested blocks resolve
-    // unqualified column references against it before running.
     runtime.scopeStack.push(structure)
     scopePushed = true
 
-    // Nested blocks are inputs: evaluate them once against real data
-    // before the outer pipeline starts, and never per visible row.
     const subqueryResults = evaluateSubqueries(structure, getTableData, options, runtime)
     const subqueryValues = subqueryResults.values
 
@@ -2108,9 +1860,6 @@ export function simulateQuery(
     state.subqueryValues = subqueryValues
     state.subqueryColumnMeta = subqueryResults.columnMeta
 
-    // Nested blocks are inputs too. If one was capped or read an
-    // incomplete CTE, this block's rows are also incomplete, even when
-    // its own FROM/JOIN data fit under the display cap.
     for (const subquery of structure.subqueries) {
       const nested = runtime.nested.find((entry) => entry.id === subquery.query.id)
       if (nested?.incomplete !== true) continue
@@ -2123,10 +1872,6 @@ export function simulateQuery(
     const baseRows = [...state.rows]
     const baseLabels = [...state.displayLabels]
 
-    // Real source-table metadata for the flow graph (capped previews,
-    // full row counts — straight from the loaded tables). A relation that
-    // resolves to a CTE keeps the CTE's block id so the graph wires the
-    // block's real output to the stage that consumes it.
     const SOURCE_PREVIEW_LIMIT = 12
     const sourceTables: TraceSourceTable[] = []
     const fromData = fromRelation.data
@@ -2164,7 +1909,6 @@ export function simulateQuery(
       }.`,
     })
 
-    // FROM snapshot (the original dataset, before any join).
     const fromSnapshot = snapshotOf(
       'FROM',
       `FROM ${structure.from.name}`,
@@ -2175,16 +1919,12 @@ export function simulateQuery(
       state.truncated,
     )
 
-    // JOIN
     const joinText = structure.joins.map((join) => join.text).join(' ')
     let joinSnapshot: StageSnapshot | null = null
     if (structure.joins.length > 0) {
       const leftRowCount = state.rows.length
       const joinTableCounts = joinRelations.map((relation) => relation.data.rows.length)
       joinStage(state, structure, joinRelations, maxRows)
-      // Snapshot the joined rows *now*: later stages (WHERE, GROUP BY)
-      // replace state.rows, and the JOIN node must keep showing what the
-      // join itself produced.
       joinSnapshot = {
         ...snapshotOf(
           'JOIN',
@@ -2195,8 +1935,6 @@ export function simulateQuery(
           `${structure.joins.length === 1 ? 'The join' : `${structure.joins.length} joins`} matched ${leftRowCount} row${leftRowCount === 1 ? '' : 's'} against ${joinTableCounts.join(' + ')} lookup row${joinTableCounts.reduce((a, b) => a + b, 0) === 1 ? '' : 's'}, producing ${state.rows.length} combined row${state.rows.length === 1 ? '' : 's'}.`,
           state.truncated,
         ),
-        // Rows entering the join from the left-hand side (the right-hand
-        // tables are inputs too, but a single count cannot express both).
         inputRowCount: leftRowCount,
       }
       structure.joins.forEach((join, joinIndex) => {
@@ -2225,8 +1963,6 @@ export function simulateQuery(
       })
     }
 
-    // Nested query blocks are logical inputs to the outer pipeline. Their
-    // rows come from their own simulated snapshots, not the outer result.
     for (const subquery of structure.subqueries) {
       const nested = runtime.nested.find((entry) => entry.id === subquery.query.id)
       if (nested === undefined) continue
@@ -2250,7 +1986,6 @@ export function simulateQuery(
       })
     }
 
-    // WHERE
     const beforeWhere = state.rows.length
     const whereRemoved = whereStage(state, structure, pushFine)
     const whereSnapshot =
@@ -2266,7 +2001,6 @@ export function simulateQuery(
           )
         : null
 
-    // GROUP BY (and implicit grouping when aggregates are present).
     const beforeGroup = state.rows.length
     groupStage(state, structure, pushFine)
     const groupSnapshot =
@@ -2286,15 +2020,11 @@ export function simulateQuery(
               state.truncated,
               state.groups,
             ),
-            // The snapshot's rows are the groups themselves, so the derived
-            // input count would be the group count. The honest number of
-            // rows entering the grouping is the pre-group row count.
             inputRowCount: beforeGroup,
             outputRowCount: state.groups.length,
           }
         : null
 
-    // HAVING
     const beforeHaving = state.rows.length
     const havingRemoved = havingStage(state, structure, pushFine)
     const havingSnapshot =
@@ -2311,7 +2041,6 @@ export function simulateQuery(
           )
         : null
 
-    // SELECT projection
     const projection = projectRows(state, structure)
     const selectLabel = structure.selectAll
       ? 'SELECT *'
@@ -2326,7 +2055,6 @@ export function simulateQuery(
       state.truncated,
     )
 
-    // DISTINCT
     const distinctResult = structure.distinct
       ? distinctStage(projection.rows, projection.outputMeta, pushFine)
       : { unique: projection.rows, duplicates: [] as ProjectedRow[] }
@@ -2342,11 +2070,8 @@ export function simulateQuery(
         )
       : null
 
-    // ORDER BY
     let finalRows = distinctResult.unique
     let orderSnapshot: StageSnapshot | null = null
-    // The final order is only fully determined when the ORDER BY keys
-    // separate every pair of rows — ties leave the order to SQLite.
     let hasDeterministicOrder = false
     if (structure.orderBy.length > 0) {
       const comparators = structure.orderBy.map((term) => ({
@@ -2398,7 +2123,6 @@ export function simulateQuery(
       )
     }
 
-    // LIMIT / OFFSET
     let limitSnapshot: StageSnapshot | null = null
     if (structure.limit !== null) {
       const offset = structure.limit.offset
@@ -2433,9 +2157,6 @@ export function simulateQuery(
       finalRows = selected
     }
 
-    // Assemble stage snapshots; STAGE_COMPLETED events carry them. Each
-    // snapshot is tagged with its owning block so a stage name is never
-    // ambiguous across nested blocks.
     const stageSnapshots: StageSnapshot[] = [fromSnapshot]
     if (joinSnapshot !== null) stageSnapshots.push(joinSnapshot)
     if (whereSnapshot !== null) stageSnapshots.push(whereSnapshot)
@@ -2448,9 +2169,6 @@ export function simulateQuery(
     for (const snapshot of stageSnapshots) {
       if (snapshot.blockId === undefined) snapshot.blockId = structure.id
     }
-    // Every snapshot in an incomplete block is a partial view, whether
-    // the cap happened in this block or upstream. Snapshot-level flags
-    // make the limitation visible in playback and the inspector.
     if (state.incomplete) {
       const reasons = uniqueReasons(state.incompleteReasons)
       for (const snapshot of stageSnapshots) {
@@ -2473,11 +2191,6 @@ export function simulateQuery(
       description: `Logical simulation finished with ${finalRows.length} row${finalRows.length === 1 ? '' : 's'}.`,
     })
 
-    // Build the event timeline in execution order. Fine-grained row
-    // events are generated while the pipeline runs, so they arrive
-    // before any STAGE_COMPLETED. Grouping each stage's row events ahead
-    // of its completion event makes sequential playback tell the real
-    // story: intro → stage rows → stage snapshot → next stage.
     const orderedEvents: BuildEvent[] = []
     for (const event of events) {
       if (event.type === 'QUERY_STARTED' || event.type === 'SOURCE_TABLE_LOADED') {
@@ -2505,8 +2218,6 @@ export function simulateQuery(
       if (completion !== undefined) orderedEvents.push(completion)
     }
     const queryCompleted = events.find((event) => event.type === 'QUERY_VISUALIZATION_COMPLETED')
-    // Keep anything not covered by a stage snapshot (defensive: no
-    // current event type falls through) just before the final event.
     const included = new Set(orderedEvents)
     for (const event of events) {
       if (included.has(event) || event.type === 'QUERY_VISUALIZATION_COMPLETED') continue
@@ -2568,7 +2279,6 @@ export function simulateQuery(
   }
 }
 
-/** Convenience wrapper: interpret then simulate the first statement. */
 export function simulateSql(
   sql: string,
   statements: string[],
@@ -2580,11 +2290,7 @@ export function simulateSql(
     return { ok: false, reasons: interpretation.unsupportedReasons }
   }
   if (interpretation.unsupportedReasons.length > 0) {
-    // A structure was parsed but contains constructs we cannot
-    // faithfully simulate — never visualize a partial interpretation.
     return { ok: false, reasons: interpretation.unsupportedReasons }
   }
   return simulateQuery(sql, interpretation.structure, getTableData, options)
 }
-
-

@@ -1,7 +1,3 @@
-/**
- * Mobile entrance audit — captures the 3s website entrance at real phone
- * viewports and reports composition/overflow facts. Dev-only helper.
- */
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { launchBrowser } from './cdp.mjs'
@@ -115,7 +111,6 @@ try {
   try {
     page?.close()
   } catch {
-    /* ignore */
   }
   await browser.close()
 }

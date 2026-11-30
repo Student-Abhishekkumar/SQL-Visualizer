@@ -7,11 +7,6 @@ import { Button } from '../common/Button'
 import { Modal } from '../common/Modal'
 import { summarizeSQL } from '../../services/sql/sqlFormatter'
 
-/**
- * Sidebar section: user-saved named queries, persisted in IndexedDB.
- * New saves record the active database so schema assumptions stay clear;
- * queries saved before the multi-database update remain usable anywhere.
- */
 export function SavedQueries() {
   const savedQueries = useHistoryStore((state) => state.savedQueries)
   const addSavedQuery = useHistoryStore((state) => state.addSavedQuery)

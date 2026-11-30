@@ -48,8 +48,6 @@ describe('preload invalidation', () => {
     preloadOnce(slot, load)
     await expect(slot.promise).resolves.toBe('shell')
 
-    // What forgetWorkspacePreload()/forgetEditorPreload() do to their slot;
-    // a chunk already in the module map is not downloaded again.
     slot.promise = null
     preloadOnce(slot, load)
 

@@ -2,16 +2,6 @@ import type { ValidationResult, VisualizationTrace } from '../../types/visualiza
 import type { SQLiteDatabase } from '../../services/database/sqliteService'
 import { simulateAndValidate } from '../../services/visualization/validation'
 
-/**
- * Application use case: prepare a visualization for playback.
- *
- * Interprets and simulates the query, executes it for real in SQLite
- * only after simulation succeeds, validates parity, and packages the
- * result for the store. Playback is deliberately not part of this step:
- * the returned trace is immutable, and the store only chooses which
- * events are visible.
- */
-
 export interface VisualizationPreparationPorts {
   getLiveDatabase: () => SQLiteDatabase | null
   getActiveDatabaseId: () => string | null

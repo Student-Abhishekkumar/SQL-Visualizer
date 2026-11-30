@@ -5,11 +5,9 @@ import type { StatementResult } from '../../types/query'
 
 interface ResultsTableProps {
   result: StatementResult | null
-  /** True when the whole execution succeeded but produced no result set. */
   executedWithoutResultSet?: boolean
 }
 
-/** Infer a display type from the first non-null value in a column. */
 function inferType(values: unknown[][], columnIndex: number): string {
   for (const row of values) {
     const value = row[columnIndex]
@@ -35,17 +33,10 @@ function formatCell(value: unknown): { text: string; isNull: boolean } {
   return { text: String(value), isNull: false }
 }
 
-/**
- * Narrow result sets read better when columns keep their content width and a
- * trailing spacer absorbs the leftover space. Wider sets still distribute
- * across the full table so every column stays legible.
- */
 const COMPACT_LAYOUT_MAX_COLUMNS = 3
 
-/** Cells at least this long may be clipped by `max-w-72`, so expose the value. */
 const CELL_TITLE_MIN_LENGTH = 32
 
-/** Renders one real SQLite result set as a scrollable data grid. */
 export function ResultsTable({ result, executedWithoutResultSet = false }: ResultsTableProps) {
   const columnTypes = useMemo(() => {
     if (!result) return []

@@ -2,14 +2,6 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { SQLiteDatabase } from '../database/sqliteService'
 import { simulateAndValidate } from './validation'
 
-/**
- * SQLite parity for IN / NOT IN / EXISTS / NOT EXISTS.
- *
- * A dedicated database gives every NULL case real data: `t` has a NULL
- * value and `s` (the subquery source) has a NULL member, so three-valued
- * logic is compared against SQLite rather than hand-computed.
- */
-
 let db: SQLiteDatabase
 
 beforeEach(async () => {
@@ -22,7 +14,6 @@ beforeEach(async () => {
   `)
 })
 
-/** Simulate + execute, insisting both succeeded and parity was claimed. */
 function parity(sql: string) {
   const outcome = simulateAndValidate(sql, [sql], db)
   expect(outcome.simulation.ok, JSON.stringify(outcome.simulation)).toBe(true)
@@ -39,8 +30,6 @@ describe('IN / NOT IN SQLite parity', () => {
 
   it('respects NULL in the subquery for NOT IN', () => {
     const outcome = parity('SELECT id FROM t WHERE v NOT IN (SELECT id FROM s) ORDER BY id')
-    // v=1 matches; v=2 has no match but the list contains NULL (UNKNOWN);
-    // v=NULL is UNKNOWN. Every row is filtered out.
     expect(outcome.execution?.values).toEqual([])
   })
 

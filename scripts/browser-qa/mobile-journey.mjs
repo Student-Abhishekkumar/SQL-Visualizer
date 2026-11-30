@@ -1,11 +1,3 @@
-/**
- * Real-time mobile journey audit.
- *
- * Unlike the frame-freezing entrance audit, this drives the actual three-second
- * timeline: entrance -> homepage -> theme switch -> CTA -> real workspace.
- * It measures the handoff, touch-target sizes, overflow, scroll locking and
- * console health at every target viewport.
- */
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { launchBrowser } from './cdp.mjs'
@@ -36,8 +28,6 @@ try {
   page = await browser.openPage('about:blank')
   await page.setArtifactDir(OUT)
 
-  // Every navigation starts a fresh entrance and records the real timeline
-  // from inside the page (performance.now() resets per document).
   await page.connection.send(
     'Page.addScriptToEvaluateOnNewDocument',
     {
@@ -79,9 +69,6 @@ try {
     page.sessionId,
   )
 
-  // Warm the dev server and renderer before the first measured viewport. The
-  // very first navigation compiles modules and loads fonts mid-entrance, which
-  // otherwise shows up as false jank in the 320x568 frame-rate sample.
   {
     const [width, height, dpr] = viewports[0]
     await page.connection.send(
@@ -125,12 +112,6 @@ try {
       interval: 20,
     })
 
-    // Measure the settled composition, not the 1.16x camera pull-back: the
-    // entrance intentionally starts zoomed in (the same framing the app loader
-    // uses), so sampling mid-zoom would report clipped cards that the user
-    // never sees once the reveal finishes. The lens settles at ~1.4s; on a
-    // throttled tab the animation clock can jump, so this is bounded well
-    // before the 2.7s exit.
     await page
       .waitFor(
         `(() => {
@@ -142,9 +123,6 @@ try {
         { label: `${width}x${height} entrance settle`, timeout: 2400, interval: 25 },
       )
       .catch(() => {})
-    // Hold until the wordmark has revealed too, so the measurement and the
-    // saved frame show the real end state (the brand lands at ~2.45s, still
-    // before the 2.7s exit). Bounded in case the animation clock is throttled.
     await page
       .waitFor(
         `(() => {
@@ -198,7 +176,7 @@ try {
 
     check(`${width}x${height}: entrance is a fixed full-viewport layer`, during.entrancePosition === 'fixed' && during.entrance?.width >= width - 1 && during.entrance?.height >= height - 1, { position: during.entrancePosition, entrance: during.entrance })
     check(`${width}x${height}: homepage is mounted beneath the entrance`, Boolean(during.home && during.home.height > 0 && during.entrance), { home: during.home?.height, entrance: during.entrance?.height })
-    check(`${width}x${height}: homepage landing animation is still at rest during the entrance`, during.intro === 'settled', during.intro)
+    check(`${width}x${height}: homepage holds its prelude during the entrance`, during.intro === 'prelude', during.intro)
     check(`${width}x${height}: no horizontal overflow during the entrance`, during.scrollWidth <= width + 1, `${during.scrollWidth}/${width}`)
     check(`${width}x${height}: entrance does not scroll the page`, during.scrollTop === 0, during.scrollTop)
     check(`${width}x${height}: entrance brand is inside the viewport`, Boolean(during.brand && during.brand.x >= -1 && during.brand.y >= -1 && during.brand.right <= width + 1 && during.brand.bottom <= height + 1), during.brand)
@@ -254,8 +232,6 @@ try {
       }
     })()`)
     check(`${width}x${height}: entrance is gone and the homepage is interactive`, after.entrance === false && Boolean(after.home && after.home.height > 0), after.entrance)
-    // The landing choreography must be armed by the handoff itself: playing
-    // right after the entrance leaves, and visibly short of its resting state.
     check(`${width}x${height}: homepage landing animation starts at the handoff`, after.intro === 'playing', after.intro)
     check(
       `${width}x${height}: hero is still mid-reveal when the entrance leaves`,
@@ -277,9 +253,6 @@ try {
     )
     const settleMs = Date.now() - settleStarted
     check(`${width}x${height}: homepage landing animation completes on its own`, settleMs < 4_000, `${settleMs}ms`)
-    // The hero copy lands first; the faint background beats keep going for
-    // about a second longer, so wait (bounded) for the page to declare itself
-    // settled instead of sampling in the middle of the scene.
     const quietStarted = Date.now()
     await page.waitFor(
       `document.querySelector('.home')?.getAttribute('data-intro') === 'settled'`,
@@ -310,7 +283,6 @@ try {
     check(`${width}x${height}: hero CTA is visible after the handoff`, Boolean(after.cta && after.cta.width >= 160 && after.cta.height >= 44 && after.cta.y >= 0 && after.cta.bottom <= height + 1), after.cta)
     await page.screenshot(`after-${width}x${height}.png`)
 
-    // Theme switching is available where the header control fits.
     const themeControl = await page.evaluate(`(() => {
       const element = document.querySelector('.home-nav .home-icon-btn')
       if (!element) return null
@@ -332,7 +304,6 @@ try {
       check(`${width}x${height}: theme control switches the palette`, beforeTheme !== afterTheme, { beforeTheme, afterTheme })
     }
 
-    // Tap the real CTA and follow the launch beat into the workspace.
     const ctaPoint = { x: settled.cta.x + settled.cta.width / 2, y: settled.cta.y + settled.cta.height / 2 }
     const launchStarted = Date.now()
     if (mobile) {
@@ -374,11 +345,8 @@ try {
     }
     await page.screenshot(`workspace-${width}x${height}.png`)
 
-    // Back to the homepage for the next viewport; the injected script clears
-    // session storage so the entrance plays again.
   }
 
-  // Reduced motion: no entrance, immediate homepage.
   await page.connection.send(
     'Emulation.setEmulatedMedia',
     { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] },
@@ -415,7 +383,6 @@ try {
   try {
     page?.close()
   } catch {
-    /* ignore */
   }
   await browser.close()
 }

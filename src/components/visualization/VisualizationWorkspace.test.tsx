@@ -10,13 +10,6 @@ import type {
 import { VisualizationWorkspace } from './VisualizationWorkspace'
 import { useVisualizationStore } from '../../store/visualizationStore'
 
-/**
- * UI behavior tests for the visualization workspace: pipeline stage
- * selection, snapshot rendering, unsupported-query handling and
- * validation warnings. Store state is driven through the real store
- * actions — no component props short-circuits.
- */
-
 function stageSnapshot(stage: StageSnapshot['stage'], rowCount: number): StageSnapshot {
   return {
     stage,
@@ -169,11 +162,9 @@ describe('ready workspace', () => {
     expect(screen.getAllByText('Validated (ordered) vs SQLite').length).toBeGreaterThan(0)
     expect(screen.getByText('SQLite returned 3 rows')).toBeInTheDocument()
 
-    // Snapshot table details live in Table View.
     await user.click(screen.getByRole('tab', { name: /table/i }))
     expect(screen.getAllByText('Emp1').length).toBeGreaterThan(0)
     expect(screen.getAllByText('51000').length).toBeGreaterThan(0)
-    // Removed row from the WHERE snapshot is shown in its own section.
     expect(screen.getByText(/Removed rows/)).toBeInTheDocument()
     expect(screen.getByText('Filtered')).toBeInTheDocument()
   })
@@ -187,7 +178,6 @@ describe('ready workspace', () => {
 
     render(<VisualizationWorkspace queryName="demo" onClose={() => {}} />)
 
-    // Switch to Table View — the inspecting badge lives there.
     await user.click(screen.getByRole('tab', { name: /table/i }))
 
     const pipeline = screen.getByRole('navigation', { name: 'Execution pipeline' })
@@ -199,10 +189,8 @@ describe('ready workspace', () => {
 
     await user.click(whereButton!)
 
-    // The inspected stage's snapshot replaces the live one.
     expect(screen.getByText(/inspecting/)).toBeInTheDocument()
     expect(screen.getAllByText('Filtered').length).toBeGreaterThan(0)
-    // Seeking moved playback to the WHERE completion event.
     expect(useVisualizationStore.getState().eventIndex).toBe(5)
   })
 
@@ -221,10 +209,7 @@ describe('ready workspace', () => {
 
     selectButton!.click()
 
-    // Playback jumped to the SELECT completion event.
     expect(useVisualizationStore.getState().eventIndex).toBe(6)
-    // The clicked stage is selected in the pipeline and its snapshot
-    // data is visible in the graph state (stage completed after seek).
     expect(useVisualizationStore.getState().viewState.completedStages.map((snapshot) => snapshot.stage)).toContain('SELECT')
   })
 
@@ -274,7 +259,6 @@ describe('ready workspace', () => {
     await user.click(screen.getByRole('button', { name: 'Previous event' }))
     expect(useVisualizationStore.getState().eventIndex).toBe(1)
 
-    // Position counter reflects the folded view state.
     expect(screen.getByText('2/8')).toBeInTheDocument()
   })
 
@@ -318,11 +302,8 @@ describe('Flow View behavior', () => {
 
     render(<VisualizationWorkspace queryName="demo" onClose={() => {}} />)
 
-    // Flow tab is selected by default.
     expect(screen.getByRole('tab', { name: /flow/i })).toHaveAttribute('aria-selected', 'true')
-    // Source table node from the real sourceTables metadata.
     expect(screen.getByLabelText(/Source table employees, 8 rows/)).toBeInTheDocument()
-    // Operation nodes for the pipeline stages.
     expect(screen.getByLabelText(/Operation WHERE/)).toBeInTheDocument()
     expect(screen.getByLabelText(/Operation SELECT/)).toBeInTheDocument()
   })
@@ -333,7 +314,6 @@ describe('Flow View behavior', () => {
     useVisualizationStore.setState({ status: 'ready' })
 
     render(<VisualizationWorkspace queryName="demo" onClose={() => {}} />)
-    // WHERE not completed → no rejected branch node.
     expect(screen.queryByLabelText(/Rejected rows \(1\)/)).not.toBeInTheDocument()
 
     act(() => {
@@ -354,9 +334,7 @@ describe('Flow View behavior', () => {
     await user.click(screen.getByLabelText(/Intermediate result after WHERE/))
     const inspector = screen.getByRole('dialog', { name: 'Node inspector' })
     expect(inspector).toBeInTheDocument()
-    // Real snapshot rows appear inside the inspector (and the canvas node).
     expect(screen.getAllByText('Emp1').length).toBeGreaterThan(0)
-    // Closing returns to the explanation panel.
     await user.click(screen.getByRole('button', { name: 'Close node inspector' }))
     expect(screen.queryByRole('dialog', { name: 'Node inspector' })).not.toBeInTheDocument()
   })
@@ -372,19 +350,14 @@ describe('Flow View behavior', () => {
 
     render(<VisualizationWorkspace queryName="demo" onClose={() => {}} />)
     await user.click(screen.getByLabelText(/Intermediate result after WHERE/))
-    // The click leaves the pointer over the node, which shows the temporary
-    // hover trace. Leaving restores the pinned selection trace.
     fireEvent.pointerLeave(screen.getByLabelText(/Intermediate result after WHERE/))
 
-    // Selection is inspection-only: the simulator never advances.
     expect(useVisualizationStore.getState().eventIndex).toBe(before)
     expect(useVisualizationStore.getState().playing).toBe(playingBefore)
     expect(
       document.querySelector('[data-selected-node]')?.getAttribute('data-selected-node'),
     ).toBe('data-WHERE')
     expect(document.querySelector('[data-selected-path="true"]')).not.toBeNull()
-    // Node inspection is independent of the documentation sidebar and
-    // must not force it closed or replace the canvas.
     expect(
       screen.getByRole('button', { name: 'Toggle documentation sidebar' }),
     ).toHaveAttribute('aria-pressed', 'true')
@@ -400,7 +373,6 @@ describe('Flow View behavior', () => {
     render(<VisualizationWorkspace queryName="demo" onClose={() => {}} />)
     await user.click(screen.getByRole('tab', { name: /table/i }))
     await user.click(screen.getByRole('tab', { name: /flow/i }))
-    // Playback position untouched by view switching.
     expect(useVisualizationStore.getState().eventIndex).toBe(4)
   })
 
@@ -473,11 +445,6 @@ describe('Flow View behavior', () => {
     expect(screen.getAllByText('FinalOnly').length).toBeGreaterThan(0)
   })
 })
-
-/**
- * Floating Node Inspector integration: one draggable, resizable window
- * over the canvas, driven by node clicks.
- */
 
 function installWorkspaceBounds(
   width: number,
@@ -639,8 +606,6 @@ describe('Floating node inspector', () => {
     fireEvent.pointerOver(node)
     expect(screen.queryByRole('dialog', { name: 'Node inspector' })).not.toBeInTheDocument()
 
-    // A real browser retargets the compatibility click to the captured
-    // canvas, so open on the pointer release itself.
     fireEvent.pointerDown(node, { button: 0, pointerId: 77, clientX: 10, clientY: 10 })
     fireEvent.pointerUp(canvas, { pointerId: 77 })
     expect(screen.getByRole('dialog', { name: 'Node inspector' })).toHaveAttribute(
@@ -733,7 +698,6 @@ describe('Floating node inspector', () => {
     expect(collapsed).toHaveStyle({ height: '52px' })
     expect(collapsed.style.left).toBe(geometry.left)
     expect(collapsed.style.width).toBe(geometry.width)
-    // Content is removed from the layout, not merely hidden.
     expect(screen.queryByRole('tabpanel')).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Expand node inspector' }))
@@ -764,8 +728,6 @@ describe('Floating node inspector', () => {
     const collapsed = screen.getByRole('dialog', { name: 'Node inspector' })
     expect(collapsed).toHaveStyle({ height: '52px', width: savedWidth })
 
-    // Drag far past the bottom: the visible header is clamped by its real
-    // 52px height (800 - 52 = 748), not by the saved 576px expanded height.
     const header = screen.getByTestId('node-inspector-header')
     fireEvent.pointerDown(header, { pointerId: 21, clientX: 100, clientY: 100 })
     fireEvent.pointerMove(header, { pointerId: 21, clientX: 100, clientY: 9000 })
@@ -774,12 +736,9 @@ describe('Floating node inspector', () => {
     const dragged = screen.getByRole('dialog', { name: 'Node inspector' })
     expect(dragged).toHaveStyle({ height: '52px', top: '748px', width: savedWidth })
     expect(dragged.style.top).toBe('748px')
-    // Nothing from the expanded layout survives below the header.
     expect(screen.queryByRole('tabpanel')).not.toBeInTheDocument()
     expect(document.querySelector('[data-edge]')).toBeNull()
 
-    // Expanding restores the saved height exactly; the full rectangle is
-    // clamped back inside the 800px workspace (800 - 576 = 224).
     await user.click(screen.getByRole('button', { name: 'Expand node inspector' }))
     const restored = screen.getByRole('dialog', { name: 'Node inspector' })
     expect(restored).toHaveAttribute('data-mode', 'expanded')
@@ -804,7 +763,6 @@ describe('Floating node inspector', () => {
     expect(screen.queryByRole('dialog', { name: 'Node inspector' })).not.toBeInTheDocument()
     const dock = screen.getByTestId('inspector-dock')
     expect(dock).toHaveTextContent('Filtered rows · 3')
-    // The dock layer must never intercept canvas gestures.
     expect(dock.className).toContain('pointer-events-none')
 
     await user.click(
@@ -933,7 +891,6 @@ describe('Documentation sidebar', () => {
     expect(sidebar).toHaveAttribute('aria-hidden', 'true')
     expect(sidebar).toHaveStyle({ width: '0px' })
     expect(toggle).toHaveAttribute('aria-pressed', 'false')
-    // A compact edge tab keeps the hidden panel reachable.
     const edgeTab = screen.getByRole('button', { name: 'Open documentation sidebar' })
     expect(edgeTab).toBeInTheDocument()
 
@@ -975,7 +932,6 @@ describe('Documentation sidebar', () => {
     await user.click(screen.getByRole('button', { name: 'Toggle documentation sidebar' }))
     await user.click(screen.getByRole('button', { name: 'Open documentation sidebar' }))
 
-    // The same mounted element, so its scroll offset was never reset.
     expect(screen.getByLabelText('Explanation')).toBe(explanation)
     expect(explanation.scrollTop).toBe(180)
   })

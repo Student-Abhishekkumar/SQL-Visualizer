@@ -55,22 +55,11 @@ import { useVisualizationStore } from '../../store/visualizationStore'
 import { useEditorStore } from '../../store/editorStore'
 import type { StageSnapshot, VisualizedStage } from '../../types/visualization'
 
-/**
- * The full visualization workspace: pipeline (left), Flow View
- * (default) or Table View (center), node inspector / explanation
- * (right) and playback controls (bottom). Both views share the same
- * playback controller, so switching modes never restarts playback.
- * Side panels collapse on narrow screens.
- */
-
 interface VisualizationWorkspaceProps {
   queryName: string
   onClose: () => void
-  /** Current editor SQL, used to flag stale visualizations. */
   currentQuery?: string
-  /** Name of the active database, shown in the header. */
   activeDatabaseName?: string | null
-  /** Re-run the visualization for the current editor SQL. */
   onRevisualize?: () => void
 }
 
@@ -81,7 +70,6 @@ const STATUS_LABELS = {
   unavailable: 'Database not ready',
 } as const
 
-/** Phone-width wording for the same states, short enough for one row. */
 const STATUS_LABELS_COMPACT = {
   idle: 'No view',
   ready: 'Ready',
@@ -89,9 +77,7 @@ const STATUS_LABELS_COMPACT = {
   unavailable: 'No database',
 } as const
 
-/** Workspace width below which the inspector docks instead of floating. */
 const NARROW_WORKSPACE_MAX = 480
-/** Gap kept between the docked inspector and the workspace edge. */
 const EDGE_MARGIN = 16
 
 export function VisualizationWorkspace({
@@ -123,27 +109,12 @@ export function VisualizationWorkspace({
   const setActiveBlock = useVisualizationStore((state) => state.setActiveBlock)
   const setSpeed = useVisualizationStore((state) => state.setSpeed)
 
-  // Stage (within a query block) selected for inspection. Stored as a
-  // block-scoped key so the same stage in two blocks stays distinct.
   const [inspectedKey, setInspectedKey] = useState<string | null>(null)
-  // View mode: the animated flow canvas is the default; both views share playback.
   const [viewMode, setViewMode] = useState<'flow' | 'table'>('flow')
-  // Documentation sidebar state. Local to the workspace so it survives
-  // playback, node switches and Query/Canvas switching for this session;
-  // it never touches the SQL/execution stores. Compact windows start
-  // closed so the sidebar opens as an overlay rather than covering the
-  // canvas on first use; the user's choice is remembered afterwards.
   const [docsOpen, setDocsOpen] = useState<boolean>(
     () => typeof window === 'undefined' || window.innerWidth >= 1024,
   )
-  // Selected flow node id — resolved against the current graph, so a
-  // stale id (new trace) simply resolves to nothing selected.
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null)
-  // Inspector window mode. A single source of truth prevents the old
-  // ambiguous "minimize" flag from meaning both header-collapse and hide.
-  // The mode is stored with the trace it belongs to, so a new visualization
-  // (a new inspection session) starts expanded without a reset effect and a
-  // collapsed/minimized window is never carried into a different query.
   const [inspectorSession, setInspectorSession] = useState<{
     trace: typeof trace
     mode: InspectorWindowMode
@@ -154,9 +125,6 @@ export function VisualizationWorkspace({
     (mode: InspectorWindowMode): void => setInspectorSession({ trace, mode }),
     [trace],
   )
-  // Floating inspector geometry. Owned here (not by the popup) so position
-  // and size survive switching nodes, closing/reopening and playback
-  // updates for the lifetime of the workspace.
   const workspaceLayerRef = useRef<HTMLDivElement>(null)
   const [inspectorBounds, setInspectorBounds] = useState<WindowBounds>({ width: 0, height: 0 })
   const [inspectorRect, setInspectorRect] = useState<WindowRect | null>(null)
@@ -164,9 +132,6 @@ export function VisualizationWorkspace({
   const rootId = trace !== null ? rootBlockIdOf(trace) : null
   const queryBlocks = useMemo(() => (trace !== null ? blocksOf(trace) : []), [trace])
 
-  // Snapshots keyed by block-scoped stage key. Nested blocks are
-  // precomputed before the outer pipeline, so every nested block except
-  // the one currently playing counts as completed.
   const completedByKey = useMemo(() => {
     const map = new Map<string, StageSnapshot>()
     if (trace === null) return map
@@ -185,8 +150,6 @@ export function VisualizationWorkspace({
     return map
   }, [trace, viewState.completedStages, activeBlockId])
 
-  // The explanation/panel follows the inspected stage when set, else the
-  // last completed snapshot of live playback.
   const liveSnapshot = viewState.snapshot
   const inspecting = inspectedKey !== null && completedByKey.has(inspectedKey)
   const displaySnapshot = inspecting
@@ -198,15 +161,12 @@ export function VisualizationWorkspace({
     ? inspectedStage
     : (liveSnapshot?.stage ?? null)
 
-  // The graph is derived from the immutable trace; node selection is
-  // resolved against the same instance the canvas renders.
   const flowGraph = useMemo(() => (trace !== null ? buildFlowGraph(trace) : null), [trace])
   const selectedNode = useMemo(
     () => flowGraph?.nodes.find((node) => node.id === selectedNodeId) ?? null,
     [flowGraph, selectedNodeId],
   )
 
-  // One playback classification shared by the canvas and the inspector.
   const flowState = useMemo(() => {
     if (flowGraph === null) return null
     return deriveFlowState(
@@ -217,9 +177,6 @@ export function VisualizationWorkspace({
     )
   }, [flowGraph, completedByKey, viewState.activeStageKey, viewState.finished])
 
-  // Pipeline panel data for the block currently being played. Stage names
-  // alone would collide across blocks, so everything here is scoped to
-  // the active block.
   const pipelineStages = useMemo(
     () => (trace !== null ? blockStages(trace, activeBlockId) : []),
     [trace, activeBlockId],
@@ -246,11 +203,6 @@ export function VisualizationWorkspace({
     [trace, activeBlockId],
   )
 
-  // The visible rectangle is always clamped into the measured workspace so
-  // a viewport resize can never strand the popup off-screen. Collapsed mode
-  // clamps the real header box, not the saved expanded height — otherwise
-  // the header could not reach the lower part of the workspace even though
-  // nothing exists below it.
   const inspectorDisplayRect =
     inspectorRect === null
       ? null
@@ -264,10 +216,6 @@ export function VisualizationWorkspace({
           })()
         : clampRect(inspectorRect, inspectorBounds)
 
-  // Track the canvas layer size so the popup can be clamped into view.
-  // Measure once when the ready workspace mounts (a newly attached ref is
-  // not guaranteed to have received its first ResizeObserver callback
-  // yet), then keep it current from the observer/resize events.
   useEffect(() => {
     const element = workspaceLayerRef.current
     if (element === null) return
@@ -292,10 +240,6 @@ export function VisualizationWorkspace({
     }
   }, [status])
 
-  // Clause spans of the visualized query, used by the strip and for
-  // pushing the playback-synced highlight into the Monaco editor. Spans
-  // carry their query block, so an inner WHERE never highlights the
-  // outer WHERE (and vice versa).
   const clauseSpans = useMemo(
     () =>
       trace !== null
@@ -306,8 +250,6 @@ export function VisualizationWorkspace({
         : [],
     [trace, rootId],
   )
-  // Every stage of every block is a valid seek target; each key is
-  // block-scoped, so two WHERE clauses stay distinct.
   const seekableStages = useMemo(() => {
     if (trace === null) return new Set<string>()
     const keys = new Set<string>()
@@ -325,11 +267,6 @@ export function VisualizationWorkspace({
     return keys
   }, [trace, rootId])
 
-  // Synchronize the active stage with the external editor store: the
-  // Monaco editor decorates the clause of the currently active stage
-  // (or nothing when playback is idle/finished or the query changed).
-  // A completed event leaves activeStage null; the clause the user is
-  // looking at is then the stage that just completed.
   const setStageHighlight = useEditorStore((state) => state.setStageHighlight)
   const syncStageKey: string | null =
     viewState.activeStageKey ??
@@ -349,11 +286,6 @@ export function VisualizationWorkspace({
     )
   }, [syncStageKey, clauseSpans, trace, rootId, setStageHighlight])
 
-  /**
-   * First-open placement: prefer the space beside the clicked node, and
-   * fall back to the workspace default when the node box is unavailable
-   * (e.g. before layout has run).
-   */
   const initialRectFor = useCallback((nodeId: string): WindowRect => {
     const layer = workspaceLayerRef.current
     const layerBox = layer?.getBoundingClientRect()
@@ -361,15 +293,9 @@ export function VisualizationWorkspace({
       const empty = { width: 0, height: 0 }
       return rectNearAnchor(null, defaultRect(empty), empty)
     }
-    // clientWidth is 0 in jsdom and can lag a resize; prefer the measured
-    // rect and fall back to the viewport so the narrow check is reliable.
     const measured = layerBox.width > 0 ? layerBox.width : layer.clientWidth
     const narrow = (measured > 0 ? measured : window.innerWidth) < NARROW_WORKSPACE_MAX
     const bounds: WindowBounds = { width: layerBox.width, height: layerBox.height }
-    // Narrow (phone) workspaces cannot fit a 380 px floating window beside a
-    // node without covering the graph. Dock the inspector to the bottom edge
-    // and open it collapsed, so the canvas stays visible and another node can
-    // be tapped to change the selection.
     if (narrow) {
       const width = Math.max(MIN_WINDOW_WIDTH, layerBox.width - EDGE_MARGIN * 2)
       return {
@@ -399,18 +325,11 @@ export function VisualizationWorkspace({
     )
   }, [])
 
-  // Clicking a graph node selects it for inspection and traces its real
-  // upstream data path. Selection is inspection-only: it never seeks the
-  // timeline, re-runs SQL or changes playback. Seeking stays on the
-  // clause strip, pipeline and timeline controls.
   const handleNodeSelect = useCallback(
     (node: { stage: VisualizedStage | null; id: string; blockId?: string }): void => {
       const deselecting = selectedNodeId === node.id
       setSelectedNodeId(deselecting ? null : node.id)
       if (deselecting) {
-        // Clicking the selected node again only clears the inspection; the
-        // current playback position is left untouched. A later selection
-        // opens a full window again rather than a stale collapsed/docked one.
         setInspectorMode('expanded')
         setInspectedKey(null)
         return
@@ -418,18 +337,11 @@ export function VisualizationWorkspace({
       if (inspectorRect === null) {
         setInspectorRect(initialRectFor(node.id))
       }
-      // On a phone the inspector docks to the bottom as a header; expanding
-      // it would cover the graph, so it starts collapsed and the Details
-      // toggle opens the full panel when the user asks for it.
       const layer = workspaceLayerRef.current
       const layerWidth = layer?.getBoundingClientRect().width ?? 0
       const effectiveWidth =
         (layerWidth > 0 ? layerWidth : (layer?.clientWidth ?? 0)) || window.innerWidth
       if (effectiveWidth < NARROW_WORKSPACE_MAX) setInspectorMode('collapsed')
-      // Do not force the details panel open: on narrow layouts it replaces
-      // the canvas, which would hide the very upstream trace the click just
-      // started. The Details toggle still opens the inspector for this node.
-      // A node inspection must not leave an unrelated pinned stage behind.
       setInspectedKey(null)
       if (node.stage === null) {
         setStageHighlight(null)

@@ -4,7 +4,6 @@ import { analyzeCapability } from './capabilityAnalyzer'
 import { interpretQuery } from './astInterpreter'
 import { simulateAndValidate } from './validation'
 
-/** Every expectation in this file is checked against real sql.js execution. */
 let db: SQLiteDatabase
 
 beforeEach(async () => {

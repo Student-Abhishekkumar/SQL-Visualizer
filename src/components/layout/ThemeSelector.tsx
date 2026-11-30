@@ -9,11 +9,6 @@ import {
 
 const ALL_THEMES = [...CLASSIC_THEMES, ...VISUAL_THEMES]
 
-/**
- * Accessible nine-theme picker: a radiogroup with roving tabindex, arrow-key
- * navigation, grouped into Classic and Visual Styles, with a colour preview
- * and a clear active indicator.
- */
 export function ThemeSelector() {
   const theme = useUIStore((state) => state.theme)
   const setTheme = useUIStore((state) => state.setTheme)

@@ -8,7 +8,6 @@ import type {
   DdlTableState,
 } from '../../types/visualization'
 
-/** Read the real SQLite catalog, including automatic constraint indexes. */
 export function readDdlCatalog(db: SQLiteDatabase): DdlCatalogObject[] {
   return db.queryAll(
     `SELECT type, name, tbl_name, sql FROM sqlite_master
@@ -48,7 +47,6 @@ function readTableIndexes(
   })
 }
 
-/** Capture one table entirely from PRAGMA and SQLite row reads. */
 export function readDdlTable(
   db: SQLiteDatabase,
   tableName: string,
@@ -58,7 +56,6 @@ export function readDdlTable(
   if (object === undefined) return null
   const actualName = object.name
   const safeName = quoteIdentifier(actualName)
-  // table_xinfo includes generated columns, which are also in SELECT *.
   const columnRows = db.queryAll(`PRAGMA table_xinfo(${safeName})`).values
     .filter((row) => Number(row[6] ?? 0) !== 1)
   const foreignKeyRows = db.queryAll(`PRAGMA foreign_key_list(${safeName})`).values
@@ -94,7 +91,6 @@ export function readDdlTable(
   return { name: actualName, sql: object.sql, columns, indexes, rowCount: rows.length, rows }
 }
 
-/** Resolve an object and its owning table without assuming name casing. */
 export function captureDdlSchema(
   db: SQLiteDatabase,
   objectType: 'TABLE' | 'INDEX',

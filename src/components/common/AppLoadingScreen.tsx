@@ -21,8 +21,6 @@ import {
 
 interface AppLoadingScreenProps {
   status: 'uninitialized' | 'initializing'
-  /** When true, the composition plays a short camera push-out so the real
-   *  workspace appears to grow out of the canvas. */
   exiting?: boolean
 }
 
@@ -124,20 +122,10 @@ function LoaderNodeCard({ node, graph }: { node: LoaderNode; graph: LoaderGraph 
   )
 }
 
-/**
- * Cinematic application loader — a large, living version of the real
- * data-flow Canvas. Real operation accents, node cards, sockets and
- * arrow-marked Bézier wires assemble across the viewport while a slow
- * camera move gives the scene depth. One CSS timeline; no rAF loop and no
- * React re-renders during the sequence. Honors reduced motion (fully formed
- * static canvas) and reduced effects (no atmosphere).
- */
 export function AppLoadingScreen({ status, exiting = false }: AppLoadingScreenProps) {
   const viewport = useViewport()
   const mode = pickLoaderMode(viewport.width, viewport.height)
   const graph = useMemo(() => buildGraph(mode), [mode])
-  // Desktop fills the frame; smaller compositions leave breathing room at the
-  // top and bottom so the brand lockup and live status never sit on a node.
   const fill = mode === 'desktop' ? 0.94 : mode === 'portrait' ? 0.9 : 0.84
   const scale = Math.min(viewport.width / graph.width, viewport.height / graph.height) * fill
 

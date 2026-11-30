@@ -33,13 +33,6 @@ import { useDatabaseStore } from '../../store/databaseStore'
 import { useHistoryStore } from '../../store/historyStore'
 import { useVisualizationStore } from '../../store/visualizationStore'
 
-/**
- * End-to-end multi-database workspace tests using real sql.js and
- * fake-indexeddb. Covers creation, switching, isolation, DDL/DML,
- * persistence, metadata operations, import/export, history and
- * visualization invalidation.
- */
-
 function live(): SQLiteDatabase {
   const db = getLiveDatabase()
   if (db === null) throw new Error('Expected a live database')
@@ -150,7 +143,6 @@ describe('database creation', () => {
     expect(() => validateDatabaseName('bad/name', getDatabases())).toThrow(/cannot contain/i)
     expect(() => validateDatabaseName('x'.repeat(61), getDatabases())).toThrow(/60/)
 
-
   })
 })
 
@@ -202,14 +194,12 @@ describe('custom schema and data operations', () => {
 
 describe('switching and isolation', () => {
   it('never leaks data between databases', async () => {
-    // Database A: students
     const a = await createDatabase({ name: 'Database A', template: 'blank' })
     await executeAndPersist(`
       CREATE TABLE students (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
       INSERT INTO students (name) VALUES ('Ada'), ('Grace');
     `)
 
-    // Database B: completely empty on creation
     const b = await createDatabase({ name: 'Database B', template: 'blank' })
     expect(getActiveDatabaseId()).toBe(b.info.id)
     expect(tableNames()).toEqual([])
@@ -219,7 +209,6 @@ describe('switching and isolation', () => {
       INSERT INTO employees (name) VALUES ('Rahul');
     `)
 
-    // Back to A: students exist, employees must not.
     await openDatabase(a.info.id)
     expect(tableNames()).toContain('students')
     expect(tableNames()).not.toContain('employees')
@@ -228,7 +217,6 @@ describe('switching and isolation', () => {
       ['Grace'],
     ])
 
-    // Back to B: employees exist, students must not.
     await openDatabase(b.info.id)
     expect(tableNames()).toContain('employees')
     expect(tableNames()).not.toContain('students')
@@ -261,7 +249,6 @@ describe('persistence', () => {
     await createDatabase({ name: 'Other', template: 'blank' })
     await openDatabase(created.info.id)
 
-    // Simulate a full page refresh: drop all in-memory state.
     resetDatabaseManagerForTests()
     const result = await initDatabaseManager()
 
@@ -436,7 +423,6 @@ describe('metadata operations', () => {
     expect(copy.name).toBe('Original copy')
     expect(copy.tableCount).toBe(1)
 
-    // Mutating the copy must not affect the original.
     await openDatabase(copy.id)
     await executeAndPersist("INSERT INTO items (label) VALUES ('two')")
     expect(live().queryAll('SELECT COUNT(*) FROM items').values[0]?.[0]).toBe(2)
@@ -462,20 +448,17 @@ describe('metadata operations', () => {
   })
 
   it('resets blank, example and custom databases to their starting state', async () => {
-    // Blank + user tables → empty after reset.
     const blank = await createDatabase({ name: 'Blank Reset', template: 'blank' })
     await executeAndPersist('CREATE TABLE scratch (id INTEGER)')
     await resetDatabase(blank.info.id)
     expect(activeSchema().tables).toEqual([])
 
-    // Example → original seed rows restored.
     const example = await createDatabase({ name: 'Example Reset', template: 'example' })
     await executeAndPersist('DELETE FROM employee_projects; DELETE FROM employees')
     expect(live().queryAll('SELECT COUNT(*) FROM employees').values[0]?.[0]).toBe(0)
     await resetDatabase(example.info.id)
     expect(live().queryAll('SELECT COUNT(*) FROM employees').values[0]?.[0]).toBe(8)
 
-    // Custom → setup SQL replayed.
     const custom = await createDatabase({
       name: 'Custom Reset',
       template: 'custom',
@@ -536,7 +519,6 @@ describe('import and export', () => {
       }),
     ).rejects.toThrow(/could not be executed/i)
 
-    // A SQLite header with corrupt contents is rejected, not registered.
     const corrupt = new Uint8Array(64)
     corrupt.set(new TextEncoder().encode('SQLite format 3\u0000'))
     await expect(
@@ -629,7 +611,6 @@ describe('history and visualization integration', () => {
     expect(useDatabaseStore.getState().lastResult).toBeNull()
     expect(useDatabaseStore.getState().schema?.tables).toEqual([])
 
-    // Switching back restores A's schema (and still has its data).
     await useDatabaseStore.getState().openDatabase(a.info.id)
     expect(useDatabaseStore.getState().schema?.tables.map((table) => table.name)).toContain(
       'students',
@@ -654,7 +635,6 @@ describe('history and visualization integration', () => {
     expect(state.actualRowCount).toBe(2)
     expect(state.trace?.query).toBe(sql)
 
-    // The other database has no students table, so it cannot borrow this trace.
     await openDatabase(other.info.id)
     useVisualizationStore.getState().visualize(sql, [sql])
     expect(useVisualizationStore.getState().trace).toBeNull()

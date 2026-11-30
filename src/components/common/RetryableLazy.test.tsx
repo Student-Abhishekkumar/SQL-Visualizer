@@ -149,7 +149,6 @@ describe('RetryableLazy', () => {
     expect(alert).toHaveTextContent('Something went wrong while starting this part of the app.')
     expect(alert).not.toHaveTextContent('reload the page to get the latest version')
     expect(getLastChunkFailure()).toBeNull()
-    // Diagnostics stay in the development console, not in the interface.
     expect(error.mock.calls.some(([first]) => String(first).includes('lazy-boundary:workspace'))).toBe(true)
   })
 

@@ -1,27 +1,3 @@
-/**
- * Expression evaluator (Stage 2, Milestone 2.3 prep).
- *
- * Evaluates the typed expression tree produced by the AST interpreter
- * against a row context, following SQLite semantics — most importantly
- * three-valued logic (TRUE / FALSE / UNKNOWN where UNKNOWN = NULL).
- *
- * Semantics implemented (matching SQLite):
- * - NULL propagates through arithmetic and comparisons; `NOT unknown` is
- *   still unknown; AND/OR follow 3VL truth tables.
- * - `x IN (list)`: NULL on the left yields UNKNOWN; a NULL list member
- *   turns "no match" into UNKNOWN.
- * - `BETWEEN` is `x >= lo AND x <= hi` with 3VL combination.
- * - `IS` / `IS NOT` are null-safe equality.
- * - LIKE is case-insensitive (SQLite folds ASCII letters only; the
- *   regex used here folds more — documented limitation).
- * - Arithmetic coerces text to numbers via the leading numeric prefix
- *   (else 0), integer / integer performs integer division, and division
- *   or modulo by zero yields NULL.
- * - Aggregates (COUNT/SUM/AVG/MIN/MAX) ignore NULLs; COUNT(*) counts
- *   every row; aggregates over an empty value set yield NULL except
- *   COUNT, which yields 0.
- */
-
 import type {
   AggregateCall,
   ComparisonExpr,
@@ -38,10 +14,8 @@ import {
   type ColumnMeta,
 } from './sqliteAffinity'
 
-/** Three-valued verdict of a condition evaluation. */
 export type EvalVerdict = 'true' | 'false' | 'unknown'
 
-/** Thrown when an expression cannot be evaluated in the given context. */
 export class EvaluationError extends Error {
   constructor(message: string) {
     super(message)
@@ -49,44 +23,17 @@ export class EvaluationError extends Error {
   }
 }
 
-/** Everything needed to resolve column references for one row. */
 export interface RowContext {
-  /**
-   * Column labels visible to the row. Entries may be qualified
-   * (`"e.salary"`) or bare (`"salary"`). Matching is case-insensitive.
-   */
   columns: string[]
-  /** Value per column, aligned with `columns`. */
   values: unknown[]
-  /**
-   * Pre-computed aggregate results keyed by aggregate expression text
-   * (e.g. `"AVG(salary)"`). Required when the expression contains
-   * aggregates — per-row evaluation of an aggregate is an error.
-   */
   aggregates?: Record<string, unknown>
-  /**
-   * Values of nested query blocks keyed by SubqueryExpr.id. The simulator
-   * evaluates each block once against real data and supplies the result
-   * here, so expression evaluation never re-executes SQL.
-   */
   subqueryValues?: ReadonlyMap<string, unknown>
-  /**
-   * Metadata aligned with `columns`: declared affinity and collation for
-   * each visible column. Absent/falsy entries mean "no reliably inferable
-   * affinity" and BINARY collation (the historical behaviour).
-   */
   columnMeta?: ReadonlyArray<ColumnMeta | null | undefined>
-  /** Output metadata of nested blocks keyed by SubqueryExpr.id. */
   subqueryColumnMeta?: ReadonlyMap<string, ColumnMeta>
 }
 
-// ---------------------------------------------------------------------------
-// Value helpers (SQLite semantics)
-// ---------------------------------------------------------------------------
-
 const NUMERIC_PREFIX = /^[ \t\n]*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?/
 
-/** Coerce a value to a number the way SQLite does (text → prefix, else 0). */
 export function toSqliteNumber(value: unknown): number {
   if (typeof value === 'number') return Number.isNaN(value) ? 0 : value
   if (typeof value === 'boolean') return value ? 1 : 0
@@ -99,24 +46,14 @@ export function toSqliteNumber(value: unknown): number {
   return 0
 }
 
-/** Is the value an integral number (SQLite INTEGER affinity)? */
 function isIntegerValue(value: unknown): boolean {
   return typeof value === 'number' && Number.isInteger(value)
 }
 
-/**
- * Compare two non-NULL values using SQLite's storage-class ordering
- * (numbers < text < blobs) with BINARY collation.
- */
 export function compareNonNull(a: unknown, b: unknown): number {
   return compareValues(a, b, 'BINARY')
 }
 
-/**
- * Convert a LIKE pattern (% / _) into an anchored case-insensitive
- * regex. Limitation: SQLite folds only ASCII letters; the `i` flag also
- * folds non-ASCII letters.
- */
 export function likeToRegex(pattern: string): RegExp {
   let body = ''
   for (const ch of pattern) {
@@ -127,10 +64,6 @@ export function likeToRegex(pattern: string): RegExp {
   return new RegExp(`^${body}$`, 'i')
 }
 
-// ---------------------------------------------------------------------------
-// Column resolution
-// ---------------------------------------------------------------------------
-
 function splitLabel(label: string): { table: string | null; name: string } {
   const dot = label.indexOf('.')
   if (dot >= 0) {
@@ -139,7 +72,6 @@ function splitLabel(label: string): { table: string | null; name: string } {
   return { table: null, name: label }
 }
 
-/** Resolve a column reference to its index in the row context. */
 function resolveColumnIndex(
   table: string | null,
   name: string,
@@ -178,7 +110,6 @@ function resolveColumn(
   return ctx.values[resolveColumnIndex(table, name, text, ctx)]
 }
 
-/** Metadata of a column reference, or null when unknown/not a column. */
 function columnMetaOf(expr: Expression, ctx: RowContext): ColumnMeta | null {
   if (expr.kind === 'subquery') return ctx.subqueryColumnMeta?.get(expr.id) ?? null
   if (expr.kind !== 'column') return null
@@ -186,23 +117,15 @@ function columnMetaOf(expr: Expression, ctx: RowContext): ColumnMeta | null {
     const index = resolveColumnIndex(expr.table, expr.name, expr.text, ctx)
     return ctx.columnMeta?.[index] ?? null
   } catch {
-    // The value evaluation reports the real unknown/ambiguous-column
-    // error; metadata must never mask it with a second failure.
     return null
   }
 }
 
-/**
- * SQLite affinity of an expression: a column's declared affinity, the
- * operand's affinity for `COLLATE`, a subquery's output affinity, and
- * "none" for computed expressions and literals.
- */
 export function affinityOfExpression(expr: Expression, ctx: RowContext): ColumnMeta['affinity'] {
   if (expr.kind === 'collate') return affinityOfExpression(expr.operand, ctx)
   return columnMetaOf(expr, ctx)?.affinity ?? null
 }
 
-/** Collation explicitly written with COLLATE, or null. */
 export function explicitCollationOf(expr: Expression): CollationName | null {
   return expr.kind === 'collate' ? expr.collation : null
 }
@@ -215,7 +138,6 @@ function assertSupportedCollation(meta: ColumnMeta): void {
   }
 }
 
-/** Column-declared collation that participates in an expression, or null. */
 function declaredCollationOf(expr: Expression, ctx: RowContext): CollationName | null {
   const meta = columnMetaOf(expr, ctx)
   if (meta === null) return null
@@ -223,10 +145,6 @@ function declaredCollationOf(expr: Expression, ctx: RowContext): CollationName |
   return meta.collation
 }
 
-/**
- * Collation SQLite uses for a comparison: explicit left, explicit right,
- * left column declaration, right column declaration, else BINARY.
- */
 export function comparisonCollation(
   left: Expression,
   right: Expression,
@@ -241,20 +159,13 @@ export function comparisonCollation(
   )
 }
 
-/** Collation an expression carries on its own (for ORDER/GROUP/DISTINCT). */
 export function collationOfExpression(expr: Expression, ctx: RowContext): CollationName {
   return explicitCollationOf(expr) ?? declaredCollationOf(expr, ctx) ?? 'BINARY'
 }
 
-/**
- * Metadata of a projected output column. Columns propagate their source
- * metadata; `COLLATE` overrides only the collation; every other computed
- * expression honestly reports no affinity.
- */
 export function metadataOfExpression(expr: Expression, ctx: RowContext): ColumnMeta {
   if (expr.kind === 'collate') {
     const meta = { ...metadataOfExpression(expr.operand, ctx) }
-    // An explicit supported collation replaces the declaration completely.
     delete meta.unsupportedCollation
     return { ...meta, collation: expr.collation }
   }
@@ -263,13 +174,10 @@ export function metadataOfExpression(expr: Expression, ctx: RowContext): ColumnM
   return { affinity: null, collation: 'BINARY' }
 }
 
-/** One comparison operand: value plus the semantics SQLite applies. */
 interface ComparisonOperand {
   value: unknown
   affinity: ColumnMeta['affinity']
-  /** COLLATE written directly on this operand. */
   explicitCollation: CollationName | null
-  /** Column/subquery-declared collation of this operand. */
   declaredCollation: CollationName | null
   numberKind?: 'integer' | 'real'
 }
@@ -292,13 +200,6 @@ function isNumericAffinity(affinity: ColumnMeta['affinity']): boolean {
   return affinity === 'INTEGER' || affinity === 'REAL' || affinity === 'NUMERIC'
 }
 
-/**
- * Compare two operands with SQLite comparison-affinity rules. If exactly
- * one side carries a numeric affinity and the other has TEXT/BLOB/no
- * affinity, NUMERIC affinity is applied to the other side. If one side is
- * TEXT and the other has no affinity, TEXT affinity is applied. When both
- * operands have affinity, no conversion happens.
- */
 function compareOperands(left: ComparisonOperand, right: ComparisonOperand): number {
   let leftValue = left.value
   let rightValue = right.value
@@ -330,10 +231,6 @@ function compareOperands(left: ComparisonOperand, right: ComparisonOperand): num
   return compareValues(leftValue, rightValue, collation)
 }
 
-// ---------------------------------------------------------------------------
-// 3VL condition evaluation
-// ---------------------------------------------------------------------------
-
 function verdictOf(value: unknown): EvalVerdict {
   if (value === null || value === undefined) return 'unknown'
   if (typeof value === 'number') return value !== 0 ? 'true' : 'false'
@@ -353,7 +250,6 @@ function andVerdicts(a: EvalVerdict, b: EvalVerdict): EvalVerdict {
   return 'true'
 }
 
-/** Turn an ordering result into the operator's three-valued verdict. */
 function verdictFromOrder(operator: ComparisonExpr['operator'], order: number): EvalVerdict {
   let result: boolean
   switch (operator) {
@@ -382,15 +278,12 @@ function verdictFromOrder(operator: ComparisonExpr['operator'], order: number): 
   return result ? 'true' : 'false'
 }
 
-/** Evaluate one scalar comparison with SQLite affinity and collation. */
 function compareVerdict(
   operator: ComparisonExpr['operator'],
   left: ComparisonOperand,
   right: ComparisonOperand,
 ): EvalVerdict {
   if (operator === 'IS' || operator === 'IS NOT') {
-    // Null-safe equality: NULL IS NULL → true; NULL IS 5 → false. The
-    // same affinity and collation rules as `=` apply to non-NULL values.
     const leftNull = left.value === null || left.value === undefined
     const rightNull = right.value === null || right.value === undefined
     let equal: boolean
@@ -412,15 +305,6 @@ function compareVerdict(
   return verdictFromOrder(operator, compareOperands(left, right))
 }
 
-/**
- * Three-valued IN, comparing the left operand against every list member
- * with SQLite's pairwise affinity/collation rules:
- * - empty set: IN → false, NOT IN → true
- * - NULL left → UNKNOWN (even for NOT IN)
- * - a match → IN true / NOT IN false
- * - no match but a NULL member → UNKNOWN
- * - otherwise IN false / NOT IN true
- */
 function inOperandsVerdict(
   left: ComparisonOperand,
   items: readonly ComparisonOperand[],
@@ -455,7 +339,6 @@ function inVerdict(
   )
 }
 
-/** Build operands for values returned by an IN subquery's single column. */
 function subqueryOperands(
   values: readonly unknown[],
   meta: ColumnMeta | undefined,
@@ -484,8 +367,6 @@ function betweenVerdict(
   negated: boolean,
   ctx: RowContext,
 ): EvalVerdict {
-  // SQLite BETWEEN is `x >= low AND x <= high`, applying affinity and
-  // collation to each pair independently.
   const left = operandOf(leftExpr, ctx)
   const geLow = compareVerdict('>=', left, operandOf(lowExpr, ctx))
   const leHigh = compareVerdict('<=', left, operandOf(highExpr, ctx))
@@ -493,15 +374,6 @@ function betweenVerdict(
   return negated ? notVerdict(inside) : inside
 }
 
-// ---------------------------------------------------------------------------
-// Main expression evaluation
-// ---------------------------------------------------------------------------
-
-/**
- * Evaluate an expression to its SQLite value. Returns `null` for SQL
- * NULL. Throws `EvaluationError` when the expression cannot be
- * evaluated in this context (unknown column, per-row aggregate, …).
- */
 export function evaluateExpression(expr: Expression, ctx: RowContext): unknown {
   switch (expr.kind) {
     case 'literal':
@@ -520,7 +392,6 @@ export function evaluateExpression(expr: Expression, ctx: RowContext): unknown {
       return precomputed ?? null
     }
     case 'list':
-      // A bare parenthesized list has no scalar value outside IN/BETWEEN.
       throw new EvaluationError('A value list can only be evaluated as part of IN or BETWEEN.')
     case 'subquery': {
       const values = ctx.subqueryValues
@@ -546,7 +417,6 @@ export function evaluateExpression(expr: Expression, ctx: RowContext): unknown {
       return verdict === 'unknown' ? null : verdict === 'true'
     }
     case 'exists_subquery': {
-      // EXISTS is never UNKNOWN: it is true or false for every row.
       const exists = ctx.subqueryValues?.get(expr.subquery.id)
       if (typeof exists !== 'boolean') {
         throw new EvaluationError(
@@ -567,7 +437,6 @@ export function evaluateExpression(expr: Expression, ctx: RowContext): unknown {
         const combined = andVerdicts(left, right)
         return combined === 'unknown' ? null : combined === 'true'
       }
-      // OR
       const left = evaluateCondition(expr.left, ctx)
       if (left === 'true') return true
       const right = evaluateCondition(expr.right, ctx)
@@ -619,7 +488,6 @@ export function evaluateExpression(expr: Expression, ctx: RowContext): unknown {
       return verdict === 'unknown' ? null : verdict === 'true'
     }
     case 'collate':
-      // COLLATE changes comparison/collation semantics, never the value.
       return evaluateExpression(expr.operand, ctx)
     case 'arithmetic': {
       const left = evaluateExpression(expr.left, ctx)
@@ -636,7 +504,6 @@ export function evaluateExpression(expr: Expression, ctx: RowContext): unknown {
           return a * b
         case '/': {
           if (b === 0) return null
-          // SQLite: integer / integer is integer division.
           if (isIntegerValue(left) && isIntegerValue(right)) return Math.trunc(a / b)
           return a / b
         }
@@ -655,19 +522,9 @@ export function evaluateExpression(expr: Expression, ctx: RowContext): unknown {
   }
 }
 
-/**
- * Evaluate a condition and return its three-valued verdict. Unlike
- * `evaluateExpression`, never coerces UNKNOWN away — the simulator uses
- * this to explain rows whose condition evaluates to UNKNOWN (treated as
- * filtered out, exactly like SQLite).
- */
 export function evaluateCondition(expr: Expression, ctx: RowContext): EvalVerdict {
   return verdictOf(evaluateExpression(expr, ctx))
 }
-
-// ---------------------------------------------------------------------------
-// Aggregate evaluation (per group)
-// ---------------------------------------------------------------------------
 
 function distinctValues(values: unknown[], collation: CollationName): unknown[] {
   const seen = new Set<string>()
@@ -681,11 +538,6 @@ function distinctValues(values: unknown[], collation: CollationName): unknown[] 
   return unique
 }
 
-/**
- * Evaluate an aggregate call over the rows of one group. Rows are
- * `{ columns, values }` contexts; the aggregate argument is evaluated
- * per row with SQLite NULL semantics.
- */
 export function evaluateAggregate(
   call: AggregateCall,
   rows: RowContext[],

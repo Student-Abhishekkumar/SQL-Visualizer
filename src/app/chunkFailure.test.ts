@@ -43,8 +43,6 @@ describe('chunk failure listener', () => {
     const target = new EventTarget()
     installChunkFailureListener(target)
 
-    // Vite dispatches a cancelable event and rethrows unless it is prevented;
-    // the import must still reject, so the event stays unprevented.
     const event = Object.assign(new Event('vite:preloadError', { cancelable: true }), {
       payload: new Error(
         'Failed to fetch dynamically imported module: https://example.com/assets/MainLayout-abc.js',

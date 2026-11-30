@@ -11,11 +11,6 @@ import {
   useVisualizationStore,
 } from './visualizationStore'
 
-/**
- * Playback controller tests. Traces are synthetic but the event/snapshot
- * shapes follow the real simulator contracts.
- */
-
 function stageSnapshot(stage: StageSnapshot['stage'], rowCount: number): StageSnapshot {
   return {
     stage,
@@ -47,7 +42,6 @@ function event(
   }
 }
 
-/** FROM completed → two WHERE events → WHERE completed → LIMIT completed. */
 function makeTrace(): VisualizationTrace {
   const events: VisualizationEvent[] = [
     event('QUERY_STARTED', null, 0),
@@ -272,7 +266,6 @@ describe('playback state', () => {
     const state = useVisualizationStore.getState()
     expect(state.eventIndex).toBe(5)
     expect(state.viewState.snapshot?.stage).toBe('LIMIT')
-    // Unknown stages do not move the position.
     useVisualizationStore.getState().seekToStage('JOIN')
     expect(useVisualizationStore.getState().eventIndex).toBe(5)
   })
@@ -347,7 +340,6 @@ describe('playback state', () => {
     expect(useVisualizationStore.getState().sessionId).toBe(oldSession + 1)
     expect(useVisualizationStore.getState().playing).toBe(false)
     expect(useVisualizationStore.getState().eventIndex).toBe(0)
-    // Old timer must not advance the new trace.
     vi.advanceTimersByTime(eventDurationMs(1) * 3)
     expect(useVisualizationStore.getState().eventIndex).toBe(0)
   })

@@ -10,7 +10,6 @@ const tabs: TabDefinition[] = [
   { id: 'info', label: 'Query Information' },
 ]
 
-/** Mirrors real usage: the parent owns `active` and re-renders on change. */
 function ControlledTabs({ onChange }: { onChange?: (id: string) => void }) {
   const [active, setActive] = useState('results')
   return (

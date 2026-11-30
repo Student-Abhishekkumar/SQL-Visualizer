@@ -1,15 +1,5 @@
-// SQLite-only build: same parser and AST for SQLite, without the other
-// dialect grammars. The package's root entry bundles every dialect.
 import { Parser, type Parser as SqlParser } from 'node-sql-parser/build/sqlite'
 import type { StatementType } from '../../types/query'
-
-/**
- * SQL parsing integration built on node-sql-parser.
- *
- * Parsing is strictly additive: it powers statement classification and
- * (in Stage 2) AST-based visualization. A parse failure NEVER blocks
- * execution — sqlite itself decides what is valid.
- */
 
 let parser: SqlParser | null = null
 
@@ -20,7 +10,6 @@ function getParser(): SqlParser {
   return parser
 }
 
-/** Raw AST or null when the statement cannot be parsed as SQLite. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function parseSql(sql: string): any | null {
   if (!sql.trim()) return null
@@ -31,7 +20,6 @@ export function parseSql(sql: string): any | null {
   }
 }
 
-/** Parse failure detail (node-sql-parser message) or null on success. */
 export function getParseError(sql: string): string | null {
   try {
     getParser().astify(sql, { database: 'sqlite' })
@@ -41,16 +29,11 @@ export function getParseError(sql: string): string | null {
   }
 }
 
-/**
- * Classify a single statement. Uses the AST when available and falls
- * back to the first SQL keyword — never throws.
- */
 export function detectStatementType(sql: string): StatementType {
   const ast = parseSql(sql)
   if (ast && typeof ast.type === 'string') {
     return normalizeTypeKeyword(ast.type)
   }
-  // Strip comments before scanning for the leading keyword.
   const stripped = sql
     .replace(/--[^\n]*/g, ' ')
     .replace(/\/\*[\s\S]*?\*\//g, ' ')
@@ -68,14 +51,8 @@ function normalizeTypeKeyword(keyword: string): StatementType {
   return known.find((type) => type === upper) ?? 'UNKNOWN'
 }
 
-/** Statement types that change data or schema (relevant for persistence). */
 export { isMutatingStatementType } from './statementTypes'
 
-/**
- * Table names referenced in a statement via FROM/JOIN clauses.
- * AST-based when parseable, regex fallback otherwise. Static analysis
- * only — the result is always real text from the query.
- */
 export function getReferencedTables(sql: string): string[] {
   const ast = parseSql(sql)
   if (ast) {
@@ -94,7 +71,6 @@ function collectTablesFromAst(node: any, names: Set<string>): void {
     for (const item of node) collectTablesFromAst(item, names)
     return
   }
-  // node-sql-parser table nodes look like { type: 'table', table: [{ db, table }] }
   const tableList = node.table
   if (node.type === 'table' && Array.isArray(tableList)) {
     for (const entry of tableList) {

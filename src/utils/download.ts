@@ -1,7 +1,3 @@
-/**
- * Trigger a browser download for generated content.
- * No-op outside the browser (tests, SSR).
- */
 export function downloadFile(
   fileName: string,
   data: Uint8Array | string,
@@ -22,6 +18,5 @@ export function downloadFile(
   document.body.appendChild(anchor)
   anchor.click()
   anchor.remove()
-  // Revoke on the next tick so the click has a chance to start.
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }

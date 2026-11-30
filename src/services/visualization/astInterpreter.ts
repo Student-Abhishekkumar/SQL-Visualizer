@@ -1,18 +1,3 @@
-/**
- * AST interpretation layer (Stage 2, Milestone 2.1).
- *
- * Turns the node-sql-parser SQLite AST into a clean, typed query
- * structure that the capability analyzer and the logical simulator can
- * consume. Normalizes parser version quirks (e.g. `column` as string vs
- * `{ expr_value }`), and never throws on unparseable input.
- *
- * Supported expression grammar: comparisons (= != <> > < >= <=), AND /
- * OR / NOT, IN (value lists), BETWEEN, IS NULL / IS NOT NULL, LIKE,
- * arithmetic (+ - * / %), column refs, literals, COUNT/SUM/AVG/MIN/MAX
- * aggregates, and column/star SELECT lists. Anything else is surfaced
- * as an unsupported construct rather than guessed.
- */
-
 import { detectStatementType, parseSql } from '../sql/sqlParser'
 import type { StatementType } from '../../types/query'
 import type { SetOperator, VisualizedStage } from '../../types/visualization'
@@ -24,12 +9,6 @@ import { normalizeCollation } from './sqliteAffinity'
 
 export type { SetOperator }
 
-/**
- * Parser `set_op` token → shared operator. node-sql-parser's SQLite
- * grammar only emits the UNION forms, but INTERSECT and EXCEPT are mapped
- * here too so both the parser path and the splitter fallback describe a
- * compound query the same way.
- */
 const SET_OPERATORS: Readonly<Record<string, SetOperator>> = {
   union: 'UNION',
   'union all': 'UNION ALL',
@@ -37,7 +16,6 @@ const SET_OPERATORS: Readonly<Record<string, SetOperator>> = {
   except: 'EXCEPT',
 }
 
-/** Shared operator → parser token used when rebuilding a fallback AST chain. */
 const PARSER_SET_OPERATORS: Readonly<Record<SetOperator, string>> = {
   UNION: 'union',
   'UNION ALL': 'union all',
@@ -55,7 +33,6 @@ export interface ComparisonExpr {
   operator: ComparisonOperator
   left: Expression
   right: Expression
-  /** Display text of the expression. */
   text: string
 }
 
@@ -90,18 +67,12 @@ export interface ArithmeticExpr {
 export interface LiteralExpr {
   kind: 'literal'
   value: unknown
-  /**
-   * SQLite storage class of a numeric literal (`10` is integer, `10.0`
-   * and `1e2` are real). Needed so TEXT affinity formats the value the
-   * way SQLite does (`'10'` vs `'10.0'`).
-   */
   numberKind?: 'integer' | 'real'
   text: string
 }
 
 export interface ColumnExpr {
   kind: 'column'
-  /** Table name or alias as written in the query (null when unqualified). */
   table: string | null
   name: string
   text: string
@@ -113,11 +84,6 @@ export interface StarExpr {
   text: string
 }
 
-/**
- * `expr COLLATE BINARY|NOCASE`. Only the two collations SQLite's core
- * provides with deterministic ASCII semantics are representable; any
- * other name is rejected during interpretation rather than ignored.
- */
 export interface CollateExpr {
   kind: 'collate'
   collation: 'BINARY' | 'NOCASE'
@@ -127,42 +93,21 @@ export interface CollateExpr {
 
 export interface ListExpr {
   kind: 'list'
-  /** Interpreted list items (IN / NOT IN / BETWEEN bounds). */
   exprs: Expression[]
-  /** Literal values when every item is a literal; null otherwise. */
   values: unknown[] | null
   text: string
 }
 
-/**
- * A nested query block used as an expression. Node-sql-parser wraps
- * subquery ASTs in `{ ast: { type: 'select' }, parentheses: true }`
- * (scalar positions) or as an item of an `expr_list` (IN / EXISTS).
- */
 export interface SubqueryExpr {
   kind: 'subquery'
-  /** Stable id shared with the nested trace (e.g. "q2"). */
   id: string
   query: QueryStructure
   text: string
-  /** Outer clause whose expression contains this block. */
   parentStage: VisualizedStage | null
-  /**
-   * How the subquery's result is consumed: a scalar value, a value list
-   * for IN / NOT IN, or an existence test for EXISTS / NOT EXISTS.
-   */
   usage: 'scalar' | 'in' | 'exists'
-  /**
-   * True when the block qualified-references a table that is not part of
-   * its own FROM/JOIN scope. Unqualified outer references cannot be
-   * detected here (no schema); the simulator resolves them against the
-   * real table columns before executing the block and reports them as
-   * correlated instead of supported.
-   */
   correlated: boolean
 }
 
-/** `expr IN (subquery)` / `expr NOT IN (subquery)`. */
 export interface InSubqueryExpr {
   kind: 'in_subquery'
   operator: 'IN' | 'NOT IN'
@@ -171,7 +116,6 @@ export interface InSubqueryExpr {
   text: string
 }
 
-/** `EXISTS (subquery)` / `NOT EXISTS (subquery)`. */
 export interface ExistsSubqueryExpr {
   kind: 'exists_subquery'
   negated: boolean
@@ -197,7 +141,6 @@ export type Expression =
 
 export interface AggregateCall {
   name: 'COUNT' | 'SUM' | 'AVG' | 'MIN' | 'MAX'
-  /** '*' for COUNT(*). */
   argument: Expression | null
   distinct: boolean
   text: string
@@ -211,22 +154,14 @@ export interface AggregateExpr {
 
 export interface SelectItem {
   expression: Expression
-  /** Output column label (alias, or derived from the expression). */
   alias: string | null
   text: string
 }
 
-/**
- * One non-recursive CTE definition from a WITH clause. The body is a
- * full query block with its own deterministic id; `dependencies` names
- * earlier CTEs it reads (resolved to ids by the simulator).
- */
 export interface CteDefinition {
   name: string
-  /** Explicit column list from `WITH name(a, b) AS …`, or null. */
   columns: string[] | null
   query: QueryStructure
-  /** Names of earlier CTEs this definition reads. */
   dependencies: string[]
 }
 
@@ -256,23 +191,11 @@ export interface OrderByTerm {
   text: string
 }
 
-/**
- * Clean interpretation of a single SELECT statement. Everything the
- * capability analyzer and the simulator need lives here.
- */
 export interface QueryStructure {
-  /** Stable query-block id (root and each nested block get one). */
   id: string
-  /**
-   * Block kind: root statement, scalar subquery, CTE body, the subquery
-   * form of IN / EXISTS, or one SELECT branch of a compound statement.
-   */
   blockKind: 'root' | 'scalar' | 'cte' | 'in' | 'exists' | 'compound'
-  /** Parent block id, null for the root block. */
   parentId: string | null
-  /** Nesting depth relative to the root block (root = 0). */
   depth: number
-  /** Parent stage whose expression consumes this block (null for root). */
   consumingStage: VisualizedStage | null
   distinct: boolean
   selectItems: SelectItem[]
@@ -285,43 +208,26 @@ export interface QueryStructure {
   orderBy: OrderByTerm[]
   limit: LimitClause | null
   aggregates: AggregateCall[]
-  /** CTE definitions of this block's WITH clause (root only today). */
   ctes: CteDefinition[]
-  /** Nested query blocks used by expressions in this block. */
   subqueries: SubqueryExpr[]
-  /**
-   * Compound (set-operation) branches in evaluation order. Set on the
-   * synthetic root block of a compound statement (UNION, UNION ALL,
-   * INTERSECT or EXCEPT) and null for every ordinary SELECT block.
-   */
   compound: CompoundSelect | null
   statementType: StatementType
 }
 
-/**
- * One SELECT branch of a compound query and its combining operator.
- * `operator` is null for the first branch; every later branch records the
- * operator that joins it to the accumulated result, in left-to-right
- * (SQLite) evaluation order.
- */
 export interface CompoundBranch {
   query: QueryStructure
-  /** Operator combining this branch with the previous one (null for first). */
   operator: SetOperator | null
 }
 
-/** Ordered branches of one compound SELECT. */
 export interface CompoundSelect {
   branches: CompoundBranch[]
 }
 
 export interface InterpretationResult {
   structure: QueryStructure | null
-  /** Human-readable reasons the query cannot be interpreted. */
   unsupportedReasons: string[]
 }
 
-/** Normalize parser column field across versions: string or {expr_value}. */
 function columnNameOf(column: unknown): string {
   if (typeof column === 'string') return column
   if (typeof column === 'object' && column !== null && 'expr_value' in column) {
@@ -335,21 +241,14 @@ function columnNameOf(column: unknown): string {
   return String(column ?? '')
 }
 
-/** Raw JSON AST as produced by node-sql-parser. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Raw = any
 
-/** CTE name from the parser's `{ name: { value } }` shape. */
 function cteNameOf(raw: Raw): string {
   const value = raw?.name?.value ?? raw?.name
   return typeof value === 'string' ? value : String(value ?? '')
 }
 
-/**
- * Relation names read by a block (FROM/JOIN), including nested scalar
- * subqueries. Used to derive explicit CTE dependencies after the body
- * has been interpreted.
- */
 function relationNamesOf(structure: QueryStructure, out: Set<string> = new Set()): Set<string> {
   out.add(structure.from.name.toLowerCase())
   for (const join of structure.joins) out.add(join.table.name.toLowerCase())
@@ -363,24 +262,13 @@ function relationNamesOf(structure: QueryStructure, out: Set<string> = new Set()
 const COMPARISON_OPERATORS = new Set(['=', '!=', '<>', '>', '<', '>=', '<=', 'IN', 'NOT IN', 'BETWEEN', 'NOT BETWEEN', 'LIKE', 'NOT LIKE', 'IS', 'IS NOT'])
 const AGGREGATE_NAMES = new Set(['COUNT', 'SUM', 'AVG', 'MIN', 'MAX'])
 
-/** Shared state while interpreting one statement and its nested blocks. */
 interface InterpretContext {
-  /** Deterministic ids for query blocks (q1, q2, …). */
   nextId: () => string
-  /** Reasons collected across the whole statement. */
   reasons: string[]
-  /** Outer clause currently being interpreted. */
   parentStage: VisualizedStage | null
-  /** Subquery expressions collected for the current query block. */
   collected: SubqueryExpr[]
-  /** Block currently being interpreted (null before the root is created). */
   blockId: string | null
-  /** Depth of the block currently being interpreted (root = 0). */
   depth: number
-  /**
-   * Whether a WITH clause in the current AST is supported. Only the
-   * root statement accepts CTEs; nested blocks reject them conservatively.
-   */
   allowCtes: boolean
 }
 
@@ -397,7 +285,6 @@ function createInterpretContext(): InterpretContext {
   }
 }
 
-/** Raw subquery AST inside a wrapper node, or null. */
 function subqueryAstOf(raw: Raw): Raw | null {
   if (raw == null || typeof raw !== 'object') return null
   if (raw.type === 'select') return raw
@@ -405,7 +292,6 @@ function subqueryAstOf(raw: Raw): Raw | null {
   return null
 }
 
-/** Plain function name from the parser's several shapes. */
 function rawFunctionName(raw: Raw): string {
   if (typeof raw.name === 'string') return raw.name
   const name = raw.name?.name
@@ -419,7 +305,6 @@ function rawFunctionName(raw: Raw): string {
   return ''
 }
 
-/** Collect table qualifiers referenced by expressions in one block. */
 function collectQualifiedTables(expr: Expression | null, tables: Set<string>): void {
   if (expr === null) return
   switch (expr.kind) {
@@ -455,11 +340,6 @@ function collectQualifiedTables(expr: Expression | null, tables: Set<string>): v
   }
 }
 
-/**
- * Conservative correlation check available without table schemas: a
- * qualified column whose table is not in this block's FROM/JOIN scope
- * must come from an outer query.
- */
 function isPotentiallyCorrelated(structure: QueryStructure): boolean {
   const inner = new Set<string>()
   inner.add((structure.from.alias ?? structure.from.name).toLowerCase())
@@ -481,7 +361,6 @@ function isPotentiallyCorrelated(structure: QueryStructure): boolean {
   return false
 }
 
-/** Compact SQL text for a nested block, used in labels and inspector data. */
 export function structureText(structure: QueryStructure): string {
   if (structure.compound !== null) {
     let text = structure.compound.branches
@@ -517,7 +396,6 @@ export function structureText(structure: QueryStructure): string {
   return text
 }
 
-/** Collation name attached to a raw node (`x COLLATE NOCASE`), or null. */
 function rawCollationOf(raw: Raw): string | null {
   const direct = raw?.collate?.collate?.name ?? raw?.collate?.name
   if (typeof direct === 'string' && direct.length > 0) return direct
@@ -527,7 +405,6 @@ function rawCollationOf(raw: Raw): string | null {
   return null
 }
 
-/** Copy of a raw node with its COLLATE annotation removed. */
 function withoutCollation(raw: Raw): Raw {
   const copy: Raw = { ...raw }
   if (copy.collate != null) copy.collate = null
@@ -539,7 +416,6 @@ function withoutCollation(raw: Raw): Raw {
   return copy
 }
 
-/** Parse a numeric literal's raw text into a value plus storage class. */
 function numericLiteral(rawValue: unknown): { value: number; numberKind: 'integer' | 'real' } {
   const text = String(rawValue)
   return {
@@ -548,16 +424,12 @@ function numericLiteral(rawValue: unknown): { value: number; numberKind: 'intege
   }
 }
 
-/** Convert a raw parser expression into our typed expression tree. */
 export function interpretExpression(
   raw: Raw,
   context: InterpretContext = createInterpretContext(),
 ): Expression | null {
   if (raw == null) return null
 
-  // COLLATE attaches to the node it follows (column_ref.collate for
-  // identifiers, node.suffix.collate for other expressions). Validate the
-  // name now so an unsupported collation is rejected before simulation.
   const collationName = rawCollationOf(raw)
   if (collationName !== null) {
     const collation = normalizeCollation(collationName)
@@ -577,7 +449,6 @@ export function interpretExpression(
     }
   }
 
-  // A nested SELECT used as an expression (scalar subquery).
   const subqueryAst = subqueryAstOf(raw)
   if (subqueryAst !== null) {
     const nested = interpretSelectAst(subqueryAst, {
@@ -608,7 +479,6 @@ export function interpretExpression(
     case 'column_ref': {
       const table = typeof raw.table === 'string' && raw.table.length > 0 ? raw.table : null
       const name = columnNameOf(raw.column)
-      // v5.4 renders `SELECT *` as a column_ref with column '*' (not a star node).
       if (name === '*') {
         return { kind: 'star', table, text: table ? `${table}.*` : '*' }
       }
@@ -654,7 +524,6 @@ export function interpretExpression(
         }
       }
       if (COMPARISON_OPERATORS.has(op)) {
-        // BETWEEN/NOT BETWEEN render as `x BETWEEN a AND b`, not with a list.
         let text: string
         if (
           (op === 'BETWEEN' || op === 'NOT BETWEEN') &&
@@ -674,8 +543,6 @@ export function interpretExpression(
     }
     case 'expr_list': {
       const items: Raw[] = (raw.value ?? []) as Raw[]
-      // A single subquery in parentheses (IN / EXISTS argument) is a
-      // nested block, not a literal value list.
       if (items.length === 1 && subqueryAstOf(items[0]) !== null) {
         return interpretExpression(items[0], context)
       }
@@ -789,7 +656,6 @@ function isAggregateExpression(expr: Expression): boolean {
 export { isAggregateExpression }
 
 function textOfRaw(raw: Raw): string {
-  // Faithful-ish text rendering for unsupported-expression reporting.
   if (raw == null) return ''
   if (typeof raw === 'string') return raw
   switch (raw.type) {
@@ -807,7 +673,6 @@ function textOfRaw(raw: Raw): string {
       return `(${((raw.value ?? []) as Raw[]).map(textOfRaw).join(', ')})`
     case 'aggr_func':
     case 'function': {
-      // v5.4: plain functions carry name as { name: [{ value }] }.
       const name =
         typeof raw.name === 'string'
           ? raw.name
@@ -833,7 +698,6 @@ function textOfRaw(raw: Raw): string {
   }
 }
 
-/** Interpret an AST ORDER BY list into typed terms. */
 function interpretOrderByList(
   raw: Raw,
   context: InterpretContext,
@@ -857,7 +721,6 @@ function interpretOrderByList(
   return orderBy
 }
 
-/** Interpret an AST LIMIT clause (both `LIMIT n OFFSET m` forms). */
 function interpretLimitClause(
   raw: Raw,
   context: InterpretContext,
@@ -870,11 +733,6 @@ function interpretLimitClause(
     unsupportedReasons.push('LIMIT / OFFSET must use constant numbers to be visualizable.')
     return null
   }
-  // Two numeric forms exist:
-  //   `LIMIT n OFFSET m`  → seperator "offset", value = [n, m]
-  //   `LIMIT m, n`        → seperator ",",     value = [m, n]
-  // SQLite semantics for the comma form: first number is the OFFSET,
-  // second is the COUNT.
   const commaForm = String(raw.seperator ?? '') === ','
   const first = (evaluated[0] as LiteralExpr).value as number
   const second = evaluated.length > 1 ? ((evaluated[1] as LiteralExpr).value as number) : 0
@@ -887,14 +745,6 @@ function interpretLimitClause(
   }
 }
 
-/**
- * Interpret one SELECT AST node (root or nested) into a QueryStructure.
- * Reasons accumulate in `context.reasons`; returns null when the block
- * cannot be represented faithfully.
- *
- * `blockKind` distinguishes a CTE definition body from a scalar
- * subquery; the root is inferred from the context.
- */
 function interpretSelectAst(
   ast: Raw,
   context: InterpretContext,
@@ -908,8 +758,6 @@ function interpretSelectAst(
 
   const id = context.nextId()
   const subqueries: SubqueryExpr[] = []
-  // Expressions inside this block belong to `id`, and any nested block
-  // they contain is one level deeper with `id` as its parent.
   const blockContext: InterpretContext = {
     ...context,
     blockId: id,
@@ -921,10 +769,6 @@ function interpretSelectAst(
     collected: subqueries,
   })
 
-  // --- WITH / non-recursive CTEs ------------------------------------------
-  // Every CTE definition becomes an independent child query block of the
-  // current statement, in declaration order. Dependencies are recorded
-  // by name here and resolved to block ids by the simulator.
   const ctes: CteDefinition[] = []
   if (ast.with != null) {
     if (!context.allowCtes) {
@@ -990,11 +834,6 @@ function interpretSelectAst(
     }
   }
 
-  // --- compound SELECT (UNION / UNION ALL) -------------------------------
-  // node-sql-parser chains branches through `_next` and stores the
-  // operator joining the current node to the next one on `set_op`. The
-  // whole compound's ORDER BY / LIMIT are attached to the terminal branch
-  // AST, so they are hoisted to the compound root before branches run.
   const compoundAsts: Raw[] = []
   let cursor: Raw = ast
   while (cursor != null) {
@@ -1029,8 +868,6 @@ function interpretSelectAst(
     const branches: CompoundBranch[] = []
     for (let index = 0; index < compoundAsts.length; index++) {
       const branchAst: Raw = { ...(compoundAsts[index] as Raw) }
-      // A branch is an independent SELECT block: it never owns the chain,
-      // the root WITH clause, or the compound's trailing clauses.
       delete branchAst._next
       delete branchAst.previous
       delete branchAst.set_op
@@ -1137,13 +974,11 @@ function interpretSelectAst(
     })
   }
 
-  // SELECT list
   const selectItems: SelectItem[] = []
   let selectAll = false
   const columnList: Raw[] = Array.isArray(ast.columns) ? ast.columns : []
   const isStarExpr = (expr: Raw): boolean =>
     expr?.type === 'star' || (expr?.type === 'column_ref' && columnNameOf(expr.column) === '*')
-  /** Table qualifier for `table.*`, or null for a bare `*`. */
   const starQualifierOf = (expr: Raw): string | null => {
     if (expr?.type === 'star') {
       return typeof expr.table === 'string' && expr.table.length > 0 ? expr.table : null
@@ -1162,8 +997,6 @@ function interpretSelectAst(
     selectAll = true
   }
 
-  // SQLite hides a table's original name once it has an alias: only the
-  // alias can qualify its columns. Track the effective name per source.
   const sourceQualifiers = new Map<string, { name: string; alias: string | null }>()
   const addSourceQualifier = (name: string, alias: string | null): void => {
     sourceQualifiers.set((alias ?? name).toLowerCase(), { name, alias })
@@ -1228,8 +1061,6 @@ function interpretSelectAst(
   const orderBy = interpretOrderByList(ast.orderby, clause('ORDER_BY'), unsupportedReasons, 'ORDER BY')
   const limit = interpretLimitClause(ast.limit, clause('LIMIT'), unsupportedReasons)
 
-  // Collect aggregates across select list and HAVING. Subqueries are
-  // separate query blocks and their aggregates do not belong to this one.
   const aggregates: AggregateCall[] = []
   const collectAggregates = (expr: Expression | null) => {
     if (expr === null) return
@@ -1288,18 +1119,11 @@ function interpretSelectAst(
   return structure
 }
 
-/** Unwrap the one-statement array returned for a trailing semicolon. */
 function asSingleSelectAst(ast: Raw): Raw | null {
   const candidate = Array.isArray(ast) ? (ast.length === 1 ? ast[0] : null) : ast
   return candidate?.type === 'select' ? candidate : null
 }
 
-/**
- * Interpret a compound form that node-sql-parser cannot parse itself.
- * Branch SQL is parsed independently, then linked into the same AST shape
- * produced for UNION so the existing compound interpreter owns CTEs, IDs,
- * nested blocks and terminal-clause hoisting.
- */
 function interpretCompoundFallback(
   outcome: CompoundSplitOutcome,
   context: InterpretContext,
@@ -1329,8 +1153,6 @@ function interpretCompoundFallback(
     branchAsts.push(branchAst)
   }
 
-  // Parse the root clauses without changing the branch SQL. The terminal
-  // AST owns these fields just as it does in node-sql-parser's UNION AST.
   const tail = [outcome.tail.orderBy, outcome.tail.limit]
     .filter((clause): clause is string => clause !== null)
     .join(' ')
@@ -1364,11 +1186,6 @@ function interpretCompoundFallback(
   return interpretSelectAst(branchAsts[0] as Raw, context)
 }
 
-
-/**
- * Interpret one SQL statement. Returns the structure plus the list of
- * unsupported constructs found. Never throws.
- */
 export function interpretStatement(sql: string): InterpretationResult {
   const ast = asSingleSelectAst(parseSql(sql))
   if (ast !== null) {
@@ -1380,9 +1197,6 @@ export function interpretStatement(sql: string): InterpretationResult {
     return { structure, unsupportedReasons: context.reasons }
   }
 
-  // INTERSECT, EXCEPT and mixed chains are not accepted by the SQLite
-  // grammar of node-sql-parser. Use the scanner only for those compound
-  // forms; ordinary SELECT behavior and the existing UNION path stay intact.
   const compound = splitCompoundQuery(sql)
   if (compound !== null) {
     const context = createInterpretContext()
@@ -1400,10 +1214,6 @@ export function interpretStatement(sql: string): InterpretationResult {
   return { structure: null, unsupportedReasons: ['The statement could not be parsed as a SELECT.'] }
 }
 
-/**
- * Interpret the first executable statement of a SQL batch.
- * Returns unsupported reasons when the batch has zero or many statements.
- */
 export function interpretQuery(_sql: string, statements: string[]): InterpretationResult {
   if (statements.length === 0) {
     return { structure: null, unsupportedReasons: ['There is no SQL statement to visualize.'] }

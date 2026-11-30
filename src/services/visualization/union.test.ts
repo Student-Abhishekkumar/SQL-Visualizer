@@ -7,16 +7,6 @@ import { blocksOf } from './queryBlocks'
 import { inspectNode } from './nodeInspection'
 import { simulateQuery, type SimulationOptions, type TableData } from './simulator'
 
-/**
- * UNION / UNION ALL compound selects.
- *
- * Each SELECT branch is an independent query block with its own real
- * snapshots and playback events. Branches feed a shared COMPOUND stage;
- * UNION removes duplicates from the accumulated result, UNION ALL keeps
- * every row. All expectations below are computed from the real branch
- * rows, not from the SQL text.
- */
-
 const a: TableData = {
   columns: ['id', 'v'],
   rows: [
@@ -80,7 +70,6 @@ describe('UNION / UNION ALL interpretation', () => {
       'UNION',
       'UNION ALL',
     ])
-    // The compound's trailing clauses are hoisted from the terminal branch.
     expect(structure.orderBy).toHaveLength(1)
     expect(structure.limit?.limit).toBe(5)
     expect(structureText(structure)).toContain('UNION ALL')
@@ -133,7 +122,6 @@ describe('UNION / UNION ALL simulation', () => {
   })
 
   it('folds mixed operators left-to-right', () => {
-    // A UNION ALL B UNION C => (A + B) deduplicated, then combined with C.
     const unionLast = run('SELECT id FROM a UNION ALL SELECT id FROM b UNION SELECT id FROM c')
     expect(unionLast.finalRows).toHaveLength(5)
     const unionFirst = run('SELECT id FROM a UNION SELECT id FROM b UNION ALL SELECT id FROM c')

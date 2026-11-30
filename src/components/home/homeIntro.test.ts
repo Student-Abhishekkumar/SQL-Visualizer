@@ -29,7 +29,6 @@ describe('home intro handoff', () => {
     releaseHomeIntro()
     finishHomeIntro()
     expect(getHomeIntroPhase()).toBe('played')
-    // A later release must not resurrect it (back/forward navigation).
     releaseHomeIntro()
     expect(getHomeIntroPhase()).toBe('played')
   })

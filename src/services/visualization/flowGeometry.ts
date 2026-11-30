@@ -1,12 +1,3 @@
-/**
- * Deterministic flow-canvas geometry.
- *
- * Nodes expose sockets as offsets from their top-left corner, and edges
- * carry cubic Bézier control points. Keeping the maths here (instead of
- * measuring the DOM) means wires always meet socket centres exactly,
- * even before React paints, and can be re-routed when a preview expands.
- */
-
 import type { FlowGraphNode, FlowSocket } from '../../types/flowGraph'
 
 export interface FlowPoint {
@@ -14,16 +5,10 @@ export interface FlowPoint {
   y: number
 }
 
-/** Height used to render a node right now (expanded previews grow). */
 export function nodeDisplayHeight(node: FlowGraphNode, expanded: boolean): number {
   return expanded && node.expandedHeight !== undefined ? node.expandedHeight : node.height
 }
 
-/**
- * Socket centre relative to the node's top-left corner. Top/bottom ports
- * follow the live render height so they stay on the border while an
- * expanded node grows; lateral ports stay at their deterministic y.
- */
 export function socketOffset(
   node: Pick<FlowGraphNode, 'width' | 'height'>,
   socket: FlowSocket,
@@ -41,7 +26,6 @@ export function socketOffset(
   }
 }
 
-/** Socket centre in graph coordinates. */
 export function socketPoint(
   node: FlowGraphNode,
   socket: FlowSocket,
@@ -51,13 +35,7 @@ export function socketPoint(
   return { x: node.x + offset.x, y: node.y + offset.y }
 }
 
-/**
- * Where a node actually sits while it is rendered. Expansion both grows a
- * node and pushes the nodes below it down, so routing must use this live
- * placement rather than the builder's static coordinates.
- */
 export interface FlowPlacement {
-  /** Live left position (defaults to the node's built x). */
   x?: number
   y: number
   height: number
@@ -72,12 +50,6 @@ function placementPoint(
   return { x: (placement?.x ?? node.x) + offset.x, y: (placement?.y ?? node.y) + offset.y }
 }
 
-/**
- * Route a wire between two sockets as a cubic Bézier. Horizontal
- * connections leave/enter with horizontal tangents; spine connections
- * (bottom → top) with vertical tangents. That keeps curves readable and
- * prevents them from cutting through neighbouring nodes.
- */
 export function routeEdgeCurve(
   from: FlowGraphNode,
   fromSocketId: string,
@@ -93,9 +65,6 @@ export function routeEdgeCurve(
   const b = placementPoint(to, target, placement?.to)
   const dx = Math.abs(b.x - a.x)
   const dy = Math.abs(b.y - a.y)
-  // Distance-aware handles per direction. Using the horizontal span for
-  // lateral wires (and the vertical span for spine wires) prevents a
-  // long fan-out from looping back past its own socket.
   const horizontalHandle = Math.max(24, Math.min(140, dx * 0.55))
   const verticalHandle = Math.max(18, Math.min(120, dy * 0.55))
   const sourceHorizontal = source.side === 'right' || source.side === 'left'
@@ -114,8 +83,6 @@ export function routeEdgeCurve(
     c1 = { x: a.x, y: a.y + sourceYSign * verticalHandle }
     c2 = { x: b.x, y: b.y + targetYSign * verticalHandle }
   } else if (sourceHorizontal) {
-    // Horizontal out, vertical in (or vice versa): use the matching
-    // handle length for each axis.
     const targetYSign = target.side === 'top' ? -1 : 1
     c1 = { x: a.x + sourceXSign * horizontalHandle, y: a.y }
     c2 = { x: b.x, y: b.y + targetYSign * verticalHandle }
@@ -128,7 +95,6 @@ export function routeEdgeCurve(
   return [a, c1, c2, b]
 }
 
-/** Point on a cubic Bézier at t = 0.5 (used for edge labels). */
 export function curveMidpoint(curve: FlowPoint[]): FlowPoint {
   if (curve.length < 4) return curve[0] ?? { x: 0, y: 0 }
   const [p0, p1, p2, p3] = curve
@@ -141,13 +107,6 @@ export function curveMidpoint(curve: FlowPoint[]): FlowPoint {
   }
 }
 
-/**
- * Points along a cubic Bézier, evenly spaced in `t` (not arc length).
- * Data packets animate along these points with compositor-friendly
- * `transform` keyframes: at packet speed the short straight segments are
- * indistinguishable from the exact curve, while `offset-distance` (the
- * declarative alternative) repaints the whole canvas every frame.
- */
 export function sampleCurve(curve: FlowPoint[], steps = 24): FlowPoint[] {
   const [p0, p1, p2, p3] = curve
   if (p0 === undefined || p1 === undefined || p2 === undefined || p3 === undefined) {
@@ -169,7 +128,6 @@ export function sampleCurve(curve: FlowPoint[], steps = 24): FlowPoint[] {
   return points
 }
 
-/** Cubic Bézier control points → SVG path data. */
 export function curvePath(curve: FlowPoint[]): string {
   if (curve.length < 4) return ''
   const [p0, p1, p2, p3] = curve

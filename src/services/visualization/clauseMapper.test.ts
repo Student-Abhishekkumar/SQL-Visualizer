@@ -1,12 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { mapQueryClauses, spanOfStage } from './clauseMapper'
 
-/**
- * Text-based clause mapping: spans must be real offsets into the
- * query, skip strings/comments/quoted identifiers, and be absent (not
- * invented) when a clause does not exist.
- */
-
 describe('mapQueryClauses — basic clauses', () => {
   it('maps SELECT / FROM / WHERE to real spans', () => {
     const sql = 'SELECT name, salary FROM employees WHERE salary > 50000'
@@ -16,7 +10,6 @@ describe('mapQueryClauses — basic clauses', () => {
     const select = spanOfStage(spans, 'SELECT')
     expect(select?.start).toBe(0)
     expect(select?.keyword).toBe('SELECT')
-    // SELECT span ends where FROM starts.
     const from = spanOfStage(spans, 'FROM')
     expect(select?.end).toBe(from?.start)
     expect(sql.slice(select!.start, select!.end)).toBe('SELECT name, salary ')
@@ -70,8 +63,6 @@ describe('mapQueryClauses — JOIN', () => {
     const spans = mapQueryClauses(sql)
     const join = spanOfStage(spans, 'JOIN')
     expect(join?.keyword).toBe('JOIN')
-    // The span covers the whole JOIN clause (including its ON condition)
-    // and starts at the modifier.
     expect(sql.slice(join!.start, join!.end)).toBe(
       'INNER JOIN departments ON employees.department_id = departments.id',
     )
@@ -126,8 +117,6 @@ describe('mapQueryClauses — graceful behavior', () => {
 
   it('returns an empty list rather than throwing on broken SQL', () => {
     const spans = mapQueryClauses("SELECT 'unterminated")
-    // The unterminated string swallows the rest — SELECT may or may not
-    // be found, but nothing throws and nothing is invented.
     expect(spans.every((span) => span.start < span.end)).toBe(true)
   })
 

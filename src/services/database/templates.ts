@@ -1,13 +1,6 @@
 import type { DatabaseTemplateId } from '../../types/database'
 import { SCHEMA_SQL, SEED_SQL, UNIVERSITY_DB_NAME } from './seedData'
 
-/**
- * Starter templates for new databases.
- *
- * Only the explicit "example" template seeds sample data — blank and
- * custom databases stay exactly as the user leaves them.
- */
-
 export type UserDatabaseTemplateId = Exclude<DatabaseTemplateId, 'imported'>
 
 export interface DatabaseTemplate {
@@ -35,17 +28,11 @@ export const DATABASE_TEMPLATES: readonly DatabaseTemplate[] = [
   },
 ] as const
 
-/** Name given to the default example database on first run. */
 export const EXAMPLE_DATABASE_NAME = UNIVERSITY_DB_NAME
 
-/** Description used for the default example database on first run. */
 export const EXAMPLE_DATABASE_DESCRIPTION =
   'Sample University schema and data. Safe to modify or delete.'
 
-/**
- * SQL executed once when a database is created from a template (and
- * replayed when an example/custom database is reset).
- */
 export function templateSetupSql(
   template: DatabaseTemplateId,
   setupSql?: string,

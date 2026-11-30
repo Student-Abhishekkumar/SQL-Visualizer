@@ -3,12 +3,6 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { NODE_ACCENT_KEYS } from './nodeAccent'
 
-/**
- * Light/dark completeness for the flow canvas. The canvas itself only
- * references CSS custom properties, so both theme blocks must define
- * every operation accent used by nodes, sockets, wires and markers.
- */
-
 const css = readFileSync(new URL('../../../index.css', import.meta.url), 'utf8')
 
 function themeBlock(startMarker: string, endMarker: string): string {
@@ -49,7 +43,6 @@ describe('flow theme tokens', () => {
       const border = tokenValue(block, '--border-strong')
       expect(wire).toBeDefined()
       expect(border).toBeDefined()
-      // A hairline divider colour is not a readable connection colour.
       expect(wire).not.toBe(border)
     }
   })

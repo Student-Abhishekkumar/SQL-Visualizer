@@ -1,6 +1,5 @@
 import type { DatabaseInfo } from '../../types/database'
 
-/** Compact, locale-stable metadata formatting for the database UI. */
 export function formatDatabaseDate(timestamp: number): string {
   if (!Number.isFinite(timestamp) || timestamp <= 0) return '—'
   return new Date(timestamp).toLocaleString(undefined, {

@@ -8,15 +8,6 @@ import { traceUpstreamPath } from './flowPath'
 import { simulateQuery, type SimulationOptions, type TableData } from './simulator'
 import { foldEvents } from '../../store/visualizationStore'
 
-/**
- * Non-recursive CTE blocks.
- *
- * Each WITH definition is an independent query block with a deterministic
- * id, its own snapshots/events and an explicit dependency on the earlier
- * CTEs it reads. The outer query consumes the CTE's real simulated rows,
- * never a name-matched guess.
- */
-
 const employees: TableData = {
   columns: ['id', 'name', 'salary', 'department_id', 'age', 'city'],
   rows: [
@@ -215,7 +206,6 @@ describe('CTE simulation', () => {
     expect(cte).toBeDefined()
     if (cte === undefined) return
     expect(cte.cteColumns).toEqual(['employee_id', 'employee_name'])
-    // The CTE's own body snapshots keep the body's source labels.
     expect(cte.stageSnapshots.at(-1)?.columns).toEqual(['id', 'name'])
   })
 
@@ -223,7 +213,6 @@ describe('CTE simulation', () => {
     const trace = run(
       'WITH departments AS (SELECT id, name AS department_name FROM employees WHERE id = 1) SELECT * FROM departments',
     )
-    // The physical `departments` table has three rows; the CTE shadows it.
     expect(trace.finalRows.map((row) => row.values)).toEqual([[1, 'Ravi']])
     expect(trace.sourceTables?.[0]?.role).toBe('cte')
   })
@@ -234,8 +223,6 @@ describe('CTE simulation', () => {
             departments AS (SELECT id FROM employees WHERE id = 1)
        SELECT * FROM a ORDER BY id`,
     )
-    // `a` was interpreted against the physical departments table; the
-    // later CTE only shadows the name for the outer query.
     expect(trace.finalColumns).toEqual(['id', 'department_name'])
     expect(trace.finalRows.map((row) => row.values)).toEqual([
       [1, 'Engineering'],
@@ -375,17 +362,13 @@ describe('CTE correctness — truncation and nested dependencies', () => {
     const base = trace.nestedQueries!.find((block) => block.cteName === 'base')!
     const capped = trace.nestedQueries!.find((block) => block.cteName === 'capped')!
 
-    // The base CTE hit its own display cap.
     expect(base.truncated).toBe(true)
     expect(base.incomplete).toBe(true)
-    // The dependent CTE was not itself capped; it inherited incompleteness
-    // through its real dependency edge, not by name.
     expect(capped.truncated).toBe(false)
     expect(capped.incomplete).toBe(true)
     expect(capped.incompleteReasons?.join(' ')).toMatch(/base/i)
     expect(capped.dependencies).toEqual([{ blockId: base.id, stage: 'FROM' }])
 
-    // The outer query consumed the incomplete CTE, so the trace is incomplete.
     expect(trace.incomplete).toBe(true)
     expect(trace.incompleteReasons?.join(' ')).toMatch(/capped/i)
   })
@@ -411,7 +394,6 @@ describe('CTE correctness — truncation and nested dependencies', () => {
       (entry) => entry.blockId === base.id,
     )
     expect(dependency).toBeDefined()
-    // The dependency is attributed to the scalar block that performed the read.
     expect(dependency?.viaBlockId).toBe(scalar?.id)
     expect(dependency?.referenceStage).toBe('FROM')
 
@@ -422,8 +404,6 @@ describe('CTE correctness — truncation and nested dependencies', () => {
       graph.edges.some((edge) => edge.kind === 'cte' && edge.from === from && edge.to === to),
     ).toBe(true)
 
-    // Upstream tracing from the dependent CTE follows the dependency edge
-    // into the base CTE's own subgraph.
     const traced = traceUpstreamPath(graph, to)
     expect(traced.hasSelection).toBe(true)
     expect(traced.nodeIds.has(from)).toBe(true)

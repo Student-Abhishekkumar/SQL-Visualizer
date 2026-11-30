@@ -1,13 +1,3 @@
-/**
- * Explanation engine (Stage 2, Milestone 6 — explanation side).
- *
- * Generates stage explanations from the actual stage data (row counts,
- * group keys, conditions) — never a generic paragraph, and never claims
- * an operation happened if it did not. Three learning levels let the
- * same stage be explained at different depths, with links to trusted
- * documentation (SQLite's official docs) for further reading.
- */
-
 import type { StageSnapshot, VisualizedStage } from '../../types/visualization'
 
 export type LearningLevel = 'beginner' | 'intermediate' | 'advanced'
@@ -18,7 +8,6 @@ export const LEARNING_LEVELS: { id: LearningLevel; label: string }[] = [
   { id: 'advanced', label: 'Advanced' },
 ]
 
-/** Trusted documentation, keyed by the stages they cover. */
 export interface DocSource {
   label: string
   url: string
@@ -83,7 +72,6 @@ export const DOC_SOURCES: DocSource[] = [
   },
 ]
 
-/** Human-readable stage titles. */
 export const STAGE_TITLES: Record<VisualizedStage, string> = {
   FROM: 'FROM — load the source table',
   JOIN: 'JOIN — combine tables',
@@ -126,7 +114,6 @@ export const STAGE_TITLES: Record<VisualizedStage, string> = {
   REMAINING_INDEXES: 'REMAINING INDEXES — inspect surviving indexes',
 }
 
-/** The conceptual (static) explanation per stage — level-specific. */
 const CONCEPTS: Record<VisualizedStage, Record<LearningLevel, string>> = {
   FROM: {
     beginner:
@@ -388,7 +375,6 @@ const CONCEPTS: Record<VisualizedStage, Record<LearningLevel, string>> = {
   },
 }
 
-/** Why the stage exists in the pipeline (one line each). */
 const WHY: Record<VisualizedStage, string> = {
   FROM: 'Every query needs a source of rows.',
   JOIN: 'Answers often need data from more than one table.',
@@ -431,7 +417,6 @@ const WHY: Record<VisualizedStage, string> = {
   REMAINING_INDEXES: 'Other indexes on the owning table survive independently.',
 }
 
-/** What happened in this stage, derived from the real snapshot. */
 function describeSnapshot(stage: VisualizedStage, snapshot: StageSnapshot): string {
   const removed = snapshot.removedRows.length
   const output = snapshot.outputRowCount
@@ -528,25 +513,15 @@ function describeSnapshot(stage: VisualizedStage, snapshot: StageSnapshot): stri
 }
 
 export interface StageExplanation {
-  /** Title shown in the pipeline, e.g. "WHERE — filter rows". */
   title: string
-  /** Concept explanation at the requested learning level. */
   concept: string
-  /** One-line motivation for the stage. */
   why: string
-  /** What actually happened, derived from the snapshot. */
   observation: string
-  /** The snapshot's own generated explanation text. */
   detail: string
-  /** Rows before/after this stage. */
   rowsBefore: number
   rowsAfter: number
 }
 
-/**
- * Build the explanation panel content for a completed stage snapshot at
- * a given learning level.
- */
 export function explainStage(
   stage: VisualizedStage,
   snapshot: StageSnapshot,
@@ -563,15 +538,10 @@ export function explainStage(
   }
 }
 
-/** Documentation links relevant to a stage. */
 export function docsForStage(stage: VisualizedStage): DocSource[] {
   return DOC_SOURCES.filter((source) => source.stages.includes(stage))
 }
 
-/**
- * Optional knowledge check per stage (beginner/intermediate only).
- * Returns null when no check exists for the stage/level combination.
- */
 export interface KnowledgeCheck {
   question: string
   options: string[]

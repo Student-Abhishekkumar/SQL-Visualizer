@@ -1,64 +1,24 @@
-/**
- * SQLite value semantics shared by the expression evaluator and the
- * simulator (Stage 8C).
- *
- * This module owns the three pieces of SQLite behaviour the logical
- * simulator must reproduce to agree with real execution:
- *
- * 1. Declared-type affinity derivation (datatype3.html §3.1).
- * 2. Comparison-time affinity application (§4.1) and storage-class
- *    ordering (§4.2), including BLOB byte comparison.
- * 3. `BINARY` / ASCII-only `NOCASE` collation comparison.
- *
- * Values are never rewritten in place: the affinity helpers return a
- * value used only for one comparison, so stored rows keep their storage
- * class (and therefore their row identity).
- */
-
-/** SQLite's five type-affinity categories. */
 export type SqliteAffinity = 'INTEGER' | 'TEXT' | 'REAL' | 'NUMERIC' | 'BLOB'
 
-/** Collations the simulator can reproduce faithfully. */
 export type CollationName = 'BINARY' | 'NOCASE'
 
-/**
- * Per-column metadata that travels with a relation. `affinity: null`
- * means "no reliably inferable affinity" (a computed expression, or a
- * fixture without schema metadata) — not BLOB affinity.
- */
 export interface ColumnMeta {
   affinity: SqliteAffinity | null
   collation: CollationName
-  /**
-   * A column-declared collation the simulator cannot reproduce (e.g.
-   * `COLLATE RTRIM`). Schema metadata only; consulting this column for a
-   * collation-sensitive operation aborts with a clear reason instead of
-   * silently using BINARY.
-   */
   unsupportedCollation?: string
 }
 
-/** Metadata used for a value whose affinity is unknown. */
 export const UNKNOWN_COLUMN_META: ColumnMeta = { affinity: null, collation: 'BINARY' }
 
-/** Storage class order used by SQLite comparisons (NULL handled by callers). */
 function storageClassRank(value: unknown): number {
   if (typeof value === 'number' || typeof value === 'bigint' || typeof value === 'boolean') {
     return 0
   }
   if (typeof value === 'string') return 1
   if (value instanceof Uint8Array) return 2
-  // Anything else (dates, plain objects) is not produced by SQLite reads;
-  // treat it as text so it never beats a real storage class silently.
   return 1
 }
 
-/**
- * Derive SQLite affinity from a declared column type using the substring
- * rules in priority order. `CHARINT` contains both CHAR and INT: the INT
- * rule is checked first, so it is INTEGER — an exact-name mapping would
- * get this wrong.
- */
 export function deriveAffinity(declaredType: string): SqliteAffinity {
   const type = declaredType.toLowerCase()
   if (type.includes('int')) return 'INTEGER'
@@ -68,7 +28,6 @@ export function deriveAffinity(declaredType: string): SqliteAffinity {
   return 'NUMERIC'
 }
 
-/** Normalize a collation name, or null when it is not supported. */
 export function normalizeCollation(name: string): CollationName | null {
   const normalized = name.trim().toUpperCase()
   if (normalized === 'BINARY') return 'BINARY'
@@ -79,15 +38,10 @@ export function normalizeCollation(name: string): CollationName | null {
 const WELL_FORMED_NUMERIC =
   /^[ \t\n\r]*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?[ \t\n\r]*$/
 
-/** Does the whole string (modulo surrounding whitespace) form a number? */
 export function isWellFormedNumericText(value: string): boolean {
   return WELL_FORMED_NUMERIC.test(value)
 }
 
-/**
- * Format a REAL value the way SQLite converts REAL → TEXT: 15 significant
- * digits, always with a decimal point or exponent (`%!.15g`).
- */
 export function sqliteRealToText(value: number): string {
   if (Number.isNaN(value)) return 'NaN'
   if (value === Number.POSITIVE_INFINITY) return 'Inf'
@@ -118,7 +72,6 @@ export function sqliteRealToText(value: number): string {
   return `${sign}${digits.slice(0, pointPosition)}.${digits.slice(pointPosition)}`
 }
 
-/** Text SQLite produces for a numeric value under TEXT affinity. */
 export function numberToSqliteText(value: number | bigint, kind?: 'integer' | 'real'): string {
   if (typeof value === 'bigint') return value.toString()
   if (kind === 'integer' || (kind === undefined && Number.isInteger(value))) {
@@ -127,11 +80,6 @@ export function numberToSqliteText(value: number | bigint, kind?: 'integer' | 'r
   return sqliteRealToText(value)
 }
 
-/**
- * Apply NUMERIC affinity to one comparison operand: well-formed numeric
- * text becomes a number; everything else is unchanged (including text
- * such as `'12abc'`, which SQLite keeps as TEXT).
- */
 export function applyNumericAffinity(value: unknown, kind?: 'integer' | 'real'): unknown {
   if (typeof value === 'string' && isWellFormedNumericText(value)) {
     return Number(value.trim())
@@ -142,7 +90,6 @@ export function applyNumericAffinity(value: unknown, kind?: 'integer' | 'real'):
   return value
 }
 
-/** Apply TEXT affinity to one comparison operand. */
 export function applyTextAffinity(value: unknown, kind?: 'integer' | 'real'): unknown {
   if (typeof value === 'number' || typeof value === 'bigint') {
     return numberToSqliteText(value, kind)
@@ -151,7 +98,6 @@ export function applyTextAffinity(value: unknown, kind?: 'integer' | 'real'): un
   return value
 }
 
-/** ASCII-only lowercasing, matching SQLite NOCASE (never Unicode case folding). */
 export function asciiLowerCase(text: string): string {
   return text.replace(/[A-Z]/g, (character) => character.toLowerCase())
 }
@@ -172,11 +118,6 @@ function compareBytes(a: Uint8Array, b: Uint8Array): number {
   return a.length < b.length ? -1 : a.length > b.length ? 1 : 0
 }
 
-/**
- * Compare two non-NULL values with SQLite storage-class ordering:
- * numbers < text < blobs, numeric comparison inside numbers, collation
- * comparison inside text, byte comparison inside blobs.
- */
 export function compareValues(a: unknown, b: unknown, collation: CollationName = 'BINARY'): number {
   const rankA = storageClassRank(a)
   const rankB = storageClassRank(b)
@@ -195,7 +136,6 @@ export function compareValues(a: unknown, b: unknown, collation: CollationName =
   return compareBytes(a as Uint8Array, b as Uint8Array)
 }
 
-/** Normalize one value for a collation-aware equality key (GROUP/DISTINCT). */
 export function normalizeKeyValue(value: unknown, collation: CollationName): unknown {
   return collation === 'NOCASE' && typeof value === 'string' ? asciiLowerCase(value) : value
 }

@@ -6,12 +6,6 @@ import {
   simulateAndValidate,
 } from './validation'
 
-/**
- * SQLite parity tests (Stage 2 Milestone 4): the logical simulator's
- * final result must match the real SQLite (WASM) result for every
- * supported query. These run real SQLite in Node — no mocks.
- */
-
 async function createSeededDb(): Promise<SQLiteDatabase> {
   const db = await SQLiteDatabase.create()
   db.runRaw(SCHEMA_SQL)
@@ -25,7 +19,6 @@ beforeEach(async () => {
   db = await createSeededDb()
 })
 
-/** The seven example queries from the Stage 2 specification. */
 const SPEC_QUERIES = [
   'SELECT * FROM employees WHERE salary > 50000',
   'SELECT department_id, COUNT(*) FROM employees GROUP BY department_id',
@@ -37,7 +30,6 @@ const SPEC_QUERIES = [
 ]
 
 describe('simulateAndValidate — scalar subqueries against real SQLite', () => {
-  /** Seed AVG(salary) is 53125; only Priya, Neha and Arjun earn more. */
   it('validates a scalar subquery in WHERE', () => {
     const query =
       'SELECT name FROM employees WHERE salary > (SELECT AVG(salary) FROM employees) ORDER BY name'
@@ -111,8 +103,6 @@ describe('simulateAndValidate — scalar subqueries against real SQLite', () => 
   })
 
   it('reports a multi-column scalar subquery instead of faking a value', () => {
-    // node-sql-parser rejects a multi-column subquery in the SELECT list,
-    // but parses one in WHERE — where SQLite rejects it at execution time.
     const query =
       'SELECT name FROM employees WHERE salary > (SELECT id, name FROM employees WHERE id = 1)'
     const outcome = simulateAndValidate(query, [query], db)
@@ -120,7 +110,6 @@ describe('simulateAndValidate — scalar subqueries against real SQLite', () => 
     if (!outcome.simulation.ok) {
       expect(outcome.simulation.reasons.some((reason) => /2 columns/i.test(reason))).toBe(true)
     }
-    // SQLite itself rejects this query, so there is no real result to validate.
     expect(outcome.execution).toBeNull()
     expect(outcome.validation).toBeNull()
   })

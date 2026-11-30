@@ -29,21 +29,11 @@ import {
 import { getDatabaseSchema } from '../services/database/schemaService'
 import { resetVisualizationForDatabaseSwitch } from './visualizationReset'
 
-/**
- * Database application state: workspace lifecycle, the active live
- * schema, cached metadata for every database and the last result.
- * Every execution resolves the live connection and database id at call
- * time so a stale reference can never target the wrong database.
- */
-
 interface DatabaseState {
   status: DatabaseStatus
-  /** Populated when status === 'error'. */
   initError: string | null
   schema: DatabaseSchema | null
-  /** Id of the database queries run against, or null when none is open. */
   activeDatabaseId: string | null
-  /** Metadata for every known database, most recently used first. */
   databases: DatabaseInfo[]
   isExecuting: boolean
   lastResult: QueryExecutionResult | null
@@ -67,7 +57,6 @@ function messageOf(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback
 }
 
-/** Apply a database switch: refresh metadata, drop stale results/traces. */
 function applyActiveDatabase(
   set: (partial: Partial<DatabaseState>) => void,
   schema: DatabaseSchema | null,
@@ -81,7 +70,6 @@ function applyActiveDatabase(
     databases: [...getDatabases()],
     lastResult: null,
   })
-  // A trace/results from the previous database must never be shown.
   resetVisualizationForDatabaseSwitch()
 }
 
@@ -195,7 +183,6 @@ export const useDatabaseStore = create<DatabaseState>()((set, get) => ({
       activeDatabaseId: activeId,
       databases: [...getDatabases()],
     })
-    // Resetting another database must not clear the active canvas/results.
     if (isActive) resetVisualizationForDatabaseSwitch()
     return schema
   },

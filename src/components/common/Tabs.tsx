@@ -3,7 +3,6 @@ import { useId, type KeyboardEvent, type ReactNode } from 'react'
 export interface TabDefinition {
   id: string
   label: ReactNode
-  /** Optional small indicator (row counts, error dots…). */
   badge?: ReactNode
 }
 
@@ -13,11 +12,9 @@ interface TabsProps {
   onChange: (id: string) => void
   className?: string
   ariaLabel?: string
-  /** Shared with the owning panel so tabs and tabpanels can reference each other. */
   idPrefix?: string
 }
 
-/** Segmented tab strip used by the results panel. */
 export function Tabs({
   tabs,
   active,
@@ -30,7 +27,6 @@ export function Tabs({
   const prefix = idPrefix ?? generatedPrefix
   const activeIndex = tabs.findIndex((tab) => tab.id === active)
 
-  /** Roving arrow-key navigation, with automatic activation like native tabs. */
   const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     const handledKeys = ['ArrowLeft', 'ArrowRight', 'Home', 'End']
     if (!handledKeys.includes(event.key)) return
@@ -56,7 +52,6 @@ export function Tabs({
     >
       {tabs.map((tab, index) => {
         const isActive = tab.id === active
-        // Keep one tab in the tab order even if the active id is stale.
         const isFocusable = isActive || (activeIndex === -1 && index === 0)
         return (
           <button

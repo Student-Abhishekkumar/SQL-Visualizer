@@ -180,10 +180,8 @@ describe('floatingWindow geometry', () => {
     const rect: WindowRect = { x: 0, y: 0, width: 400, height: 300 }
     const right = rectNearAnchor({ x: 100, y: 100, width: 200, height: 60 }, rect, bounds)
     expect(right.x).toBeGreaterThan(300)
-    // No room on the right → flip to the left of the anchor.
     const left = rectNearAnchor({ x: 800, y: 100, width: 200, height: 60 }, rect, bounds)
     expect(left.x + left.width).toBeLessThanOrEqual(800)
-    // Anchor unknown → clamp the base rectangle.
     expect(rectNearAnchor(null, rect, bounds)).toEqual(rect)
   })
 

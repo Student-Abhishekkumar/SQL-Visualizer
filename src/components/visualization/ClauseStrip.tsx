@@ -6,29 +6,14 @@ import type {
   VisualizedStage,
 } from '../../types/visualization'
 
-/**
- * Synchronized query clause strip: one chip per SQL clause found in the
- * visualized query, positioned where the clause actually appears in the
- * text (via the clause mapper). Clicking a chip jumps playback to that
- * clause's stage; the chip for the active stage is highlighted. Chips
- * for stages the simulator did not run are subdued and not clickable.
- *
- * Nested query blocks have their own clauses, so chips are identified by
- * their block-scoped stage key rather than the bare stage name.
- */
-
 interface ClauseStripProps {
   query: string
   activeStage?: VisualizedStage | null
-  /** Block-scoped form of `activeStage` (`q2:WHERE`). Wins when set. */
   activeStageKey?: string | null
-  /** Block-scoped keys that exist in the current trace (clickable). */
   seekableStages: ReadonlySet<string>
-  /** Nested blocks of the statement, used to attribute occurrences. */
   nestedQueries?: NestedQueryTrace[]
   rootBlockId?: QueryBlockId
   onSeekStage: (stage: VisualizedStage, blockId?: QueryBlockId) => void
-  /** Preferred block-aware seek handler (receives `q2:WHERE`). */
   onSeekStageKey?: (stageKey: string, stage: VisualizedStage, blockId: QueryBlockId) => void
 }
 
@@ -55,8 +40,6 @@ export function ClauseStrip({
     <div
       role="toolbar"
       aria-label="Query clauses"
-      // One scrollable line on a phone: wrapping the clause chips used to
-      // cost three rows of canvas height for information that fits a swipe.
       className="scroll-row flex flex-nowrap items-center gap-1.5 overflow-x-auto border-b border-border bg-surface px-3 py-1.5 sm:flex-wrap sm:overflow-visible"
     >
       <span className="shrink-0 text-[9px] font-semibold tracking-wide text-text-muted uppercase">

@@ -21,13 +21,6 @@ interface EditorResultsSeparatorProps {
   boundsRef: RefObject<HTMLElement | null>
 }
 
-/**
- * Accessible vertical splitter between the editor (top) and results (bottom).
- *
- * The 8px bar is the visual affordance; a transparent child extends the hit
- * area vertically so the handle is comfortable to grab with a finger without
- * changing the layout. Drag, touch and keyboard all share the same clamp.
- */
 export function EditorResultsSeparator({
   value,
   onChange,
@@ -46,14 +39,12 @@ export function EditorResultsSeparator({
 
   const startDrag = (event: PointerEvent<HTMLDivElement>): void => {
     event.preventDefault()
-    // Keep keyboard focus on the handle so arrow keys work after a drag.
     event.currentTarget.focus({ preventScroll: true })
     draggingRef.current = true
     setDragging(true)
     try {
       event.currentTarget.setPointerCapture?.(event.pointerId)
     } catch {
-      // Pointer capture is not available in every test environment.
     }
     updateFromPointer(event)
   }
@@ -67,7 +58,6 @@ export function EditorResultsSeparator({
         event.currentTarget.releasePointerCapture(event.pointerId)
       }
     } catch {
-      // The browser may already have released capture on pointer cancellation.
     }
   }
 

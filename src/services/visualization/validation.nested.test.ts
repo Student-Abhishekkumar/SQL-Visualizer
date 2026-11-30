@@ -4,13 +4,6 @@ import { SCHEMA_SQL, SEED_SQL } from '../database/seedData'
 import type { NestedQueryTrace, VisualizationTrace } from '../../types/visualization'
 import { simulateAndValidate, validateNestedBlocks } from './validation'
 
-/**
- * Per-block parity: every simulated scalar subquery is checked against
- * SQLite independently. A nested mismatch must be distinguishable from
- * the outer result, and a truncated/unexecutable block must never be
- * reported as validated.
- */
-
 async function createSeededDb(): Promise<SQLiteDatabase> {
   const db = await SQLiteDatabase.create()
   db.runRaw(SCHEMA_SQL)

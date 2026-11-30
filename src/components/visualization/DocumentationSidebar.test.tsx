@@ -7,15 +7,6 @@ import {
   DocumentationSidebar,
 } from './DocumentationSidebar'
 
-/**
- * Sidebar shell behaviour. The regression these tests protect against:
- * the shell used `overflow: hidden`, which is still a scroll container, so
- * the browser could scroll it (for example to reveal an overflowing tooltip
- * or a focused control) and leave the whole panel permanently shifted with
- * its left edge clipped. The shell must clip without being scrollable, and
- * the content area must be the only scroll container.
- */
-
 function whereSnapshot(): StageSnapshot {
   return {
     stage: 'WHERE',
@@ -36,7 +27,6 @@ function whereSnapshot(): StageSnapshot {
 }
 
 beforeEach(() => {
-  // jsdom has no matchMedia; motion's useReducedMotion needs it.
   window.matchMedia =
     window.matchMedia ??
     ((query: string) => ({
@@ -95,7 +85,6 @@ describe('DocumentationSidebar', () => {
     render(<DocumentationSidebar open stage="WHERE" snapshot={whereSnapshot()} onClose={() => {}} />)
     const sidebar = screen.getByTestId('documentation-sidebar')
 
-    // `overflow: hidden` would still be scrollable; `overflow: clip` is not.
     expect(sidebar).toHaveClass('overflow-clip')
     expect(sidebar).not.toHaveClass('overflow-hidden')
   })
@@ -105,8 +94,6 @@ describe('DocumentationSidebar', () => {
     const sidebar = screen.getByTestId('documentation-sidebar')
     const shell = sidebar.firstElementChild as HTMLElement
 
-    // A fixed `w-80` panel overflowed the overlay below ~372px of workspace
-    // width and was clipped horizontally.
     expect(shell).toHaveClass('w-full')
     expect(shell).toHaveClass('min-w-0')
     expect(shell.className).not.toMatch(/(^|\s)w-80(\s|$)/)

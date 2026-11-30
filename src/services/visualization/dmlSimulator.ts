@@ -1,17 +1,3 @@
-/**
- * Isolated INSERT / UPDATE / DELETE preview (Stage 8D).
- *
- * Safety boundary: the active SQLite connection is only ever *read* to
- * export its bytes. Every preview statement executes against an
- * independent in-memory copy created from those bytes, and that copy is
- * closed on success and failure. The active database, its persisted
- * IndexedDB snapshot and the active database selection are never touched.
- *
- * The logical prediction (rows this statement should insert, change or
- * delete) is compared with the isolated copy's real final table. A preview
- * is never reported as validated without that comparison.
- */
-
 import { SQLiteDatabase } from '../database/sqliteService'
 import { quoteIdentifier, quoteLiteral } from '../database/schemaService'
 import { parseSql } from '../sql/sqlParser'
@@ -77,7 +63,6 @@ interface InputData {
 
 interface MappingResult {
   mappings: DmlColumnMapping[]
-  /** Target column index → input value index. */
   targetToInput: Map<number, number>
   inputColumns: string[]
 }
@@ -110,7 +95,6 @@ interface RawColumnDefinition {
   collate?: { collate?: { name?: unknown }; name?: unknown } | null
 }
 
-/** Declared collations keyed case-insensitively by column name. */
 function declaredCollations(ast: unknown): Map<string, string> {
   const collations = new Map<string, string>()
   if (ast === null || typeof ast !== 'object') return collations
@@ -129,7 +113,6 @@ function declaredCollations(ast: unknown): Map<string, string> {
   return collations
 }
 
-/** Real table rows plus comparison metadata, read from an isolated copy. */
 function readTable(db: SQLiteDatabase, name: string): TableData | null {
   try {
     const quotedName = quoteIdentifier(name)
@@ -311,7 +294,6 @@ function defaultValues(db: SQLiteDatabase, info: TargetInfo): unknown[] {
   })
 }
 
-/** SQLite storage-class conversion applied when a value is written to a column. */
 function storeValue(value: unknown, affinity: SqliteAffinity, kind?: 'integer' | 'real'): unknown {
   if (value === null || value === undefined) return null
   if (affinity === 'BLOB') return value
@@ -468,7 +450,6 @@ function predictedInsertRows(
   input: InputData,
 ): VisualizedRow[] {
   if (mapping.mappings.length === 0) {
-    // No explicit column list: values map positionally to insertable columns.
     if (input.rows.length > 0) {
       const first = input.rows[0] as unknown[]
       if (first.length !== info.insertableColumns.length) {
@@ -775,8 +756,6 @@ function buildInsertPreview(
     snapshots,
     events: buildEvents(statement.sql, snapshots, 'INSERT'),
     dml,
-    // Final prediction = the real pre-statement rows plus the predicted
-    // inserted rows, compared against the isolated copy's actual final table.
     predictedFinal: [...beforeRows, ...predicted],
     finalColumns: info.columns,
   }
@@ -987,12 +966,6 @@ function buildDeletePreview(
   }
 }
 
-/**
- * Run a DML preview entirely on an isolated copy of `activeDb`.
- *
- * The active connection is read once (`exportSnapshot`) and never passed
- * to the preview executor. The temporary connection is always closed.
- */
 export function previewDml(
   sql: string,
   statements: string[],
@@ -1015,14 +988,12 @@ export function previewDml(
     if (statement.kind === 'INSERT') {
       const input = inputRowsForInsert(clone, info, statement, options)
       const mapping = mappingForInsert(info, statement)
-      // Validate input shape before executing anything.
       predictedInsertRows(clone, info, before, mapping, input)
       rowsModified = 0
       const result = clone.executeBatch(statement.sql)
       rowsModified = result[0]?.rowsModified ?? 0
       const after = capture(clone, info)
       built = buildInsertPreview(clone, statement, before, after, options)
-      // Keep the authoritative SQLite affected count.
       built.dml.affectedRowCount = rowsModified
     } else if (statement.kind === 'UPDATE') {
       predictedUpdateFinal(info, before.rows, statement)

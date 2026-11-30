@@ -19,17 +19,6 @@ import { splitStatements } from '../../utils/queryHelpers'
 import { formatSQL } from '../../services/sql/sqlFormatter'
 import { consumeWorkspaceEntry } from '../../app/workspaceEntry'
 
-/**
- * Main workspace shell.
- *
- * Two workspaces share one execution context:
- *  - Query  : SQL editor + results
- *  - Canvas : full-size animated SQL visualization
- *
- * Both stay mounted while hidden, so switching never resets editor
- * content, results, canvas pan/zoom, node selection, playback or the
- * active database. Ctrl/Cmd+Shift+M toggles the visible workspace.
- */
 export function MainLayout() {
   const content = useEditorStore((state) => state.content)
   const setContent = useEditorStore((state) => state.setContent)
@@ -52,18 +41,12 @@ export function MainLayout() {
 
   const activeDatabase = databases.find((database) => database.id === activeDatabaseId) ?? null
 
-  // Arriving from the homepage is a view change: land focus on the workspace
-  // heading so keyboard and screen reader users start in the new page. Direct
-  // loads of #/app do not set the flag and keep their natural focus.
   useEffect(() => {
     if (!consumeWorkspaceEntry()) return
-    // Never steal focus if the visitor already moved it during boot.
     if (document.activeElement !== document.body) return
     document.getElementById('workspace-title')?.focus({ preventScroll: true })
   }, [])
 
-  // Ctrl/Cmd+Shift+M toggles Query/Canvas. Chosen because Monaco does not
-  // bind it, so the shortcut is safe even while the editor is focused.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === 'm') {
@@ -79,16 +62,9 @@ export function MainLayout() {
     void execute(content)
   }, [execute, content])
 
-  // Visualization is heavy and on demand: the store (and the whole
-  // simulation engine behind it) loads only when the user asks for it.
   const handleVisualize = useCallback(() => {
     const query = content
-    // Mount the workspace first so its lazy chunk starts downloading while
-    // the store module resolves.
     setWorkspaceView('canvas')
-    // The Canvas chunk imports this store, so a failed store download also
-    // rejects the Canvas import and reaches its recovery card; swallowing the
-    // duplicate rejection here just keeps the console clean.
     void import('../../store/visualizationStore')
       .then(({ useVisualizationStore }) => {
         useVisualizationStore.getState().visualize(query, splitStatements(query))
@@ -96,9 +72,6 @@ export function MainLayout() {
       .catch(() => undefined)
   }, [content, setWorkspaceView])
 
-  // The formatter is tiny and already part of the workspace graph (the
-  // history and messages panels summarize through it), so a dynamic import
-  // could never split it out — it only delayed the click by a microtask.
   const handleFormat = useCallback(() => {
     setContent(formatSQL(content))
   }, [content, setContent])
@@ -115,9 +88,6 @@ export function MainLayout() {
   const queryVisible = workspaceView === 'query'
   const canvasVisible = workspaceView === 'canvas'
 
-  // Mount the Canvas workspace on first visit and leave it mounted. This is
-  // a render-phase adjustment (not an effect) so the lazy chunk starts on
-  // the same render that reveals Canvas.
   if (canvasVisible && !canvasMounted) setCanvasMounted(true)
 
   return (
