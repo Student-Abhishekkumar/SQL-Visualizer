@@ -657,6 +657,11 @@
   -webkit-backdrop-filter: none;
 }
 
+.reduce-effects .backdrop-blur-\[2px\] {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
 [data-theme='cyberpunk'].reduce-effects .app-shell {
   background-image: none;
 }

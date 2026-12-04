@@ -496,12 +496,12 @@ export function DatabaseManager() {
               )}
 
               {error && (
-                <p className="mt-3 rounded-lg border border-danger/40 bg-danger-soft px-3 py-2 text-xs text-danger">
+                <p role="alert" className="mt-3 rounded-lg border border-danger/40 bg-danger-soft px-3 py-2 text-xs text-danger">
                   {error}
                 </p>
               )}
               {notice && (
-                <p className="mt-3 rounded-lg border border-success/40 bg-success/10 px-3 py-2 text-xs text-success">
+                <p role="status" className="mt-3 rounded-lg border border-success/40 bg-success/10 px-3 py-2 text-xs text-success">
                   {notice}
                 </p>
               )}
@@ -515,12 +515,12 @@ export function DatabaseManager() {
           )}
 
           {mode !== 'create' && error && selected === null && (
-            <p className="mt-3 rounded-lg border border-danger/40 bg-danger-soft px-3 py-2 text-xs text-danger">
+            <p role="alert" className="mt-3 rounded-lg border border-danger/40 bg-danger-soft px-3 py-2 text-xs text-danger">
               {error}
             </p>
           )}
           {mode !== 'create' && notice && selected === null && (
-            <p className="mt-3 rounded-lg border border-success/40 bg-success/10 px-3 py-2 text-xs text-success">
+            <p role="status" className="mt-3 rounded-lg border border-success/40 bg-success/10 px-3 py-2 text-xs text-success">
               {notice}
             </p>
           )}
