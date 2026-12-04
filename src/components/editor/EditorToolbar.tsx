@@ -173,7 +173,7 @@ export function EditorToolbar({
       onClick={() => setResetOpen(true)}
       aria-label="Reset database"
       title="Reset database"
-      className="min-h-11 px-2.5 sm:px-3 lg:min-h-0"
+      className="min-h-11 min-w-11 px-2.5 sm:min-w-0 sm:px-3 lg:min-h-0"
     >
       <span className="hidden sm:inline">Reset DB</span>
     </Button>

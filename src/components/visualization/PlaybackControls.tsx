@@ -55,6 +55,7 @@ export function PlaybackControls({
           title="Restart"
           onClick={onRestart}
           disabled={totalEvents === 0}
+          className="min-h-11 min-w-11 lg:min-h-0 lg:min-w-0"
         >
           <RotateCcw className="size-3.5" aria-hidden />
         </Button>
@@ -65,6 +66,7 @@ export function PlaybackControls({
           title="Previous event"
           onClick={onPrevious}
           disabled={eventIndex === 0}
+          className="min-h-11 min-w-11 lg:min-h-0 lg:min-w-0"
         >
           <ChevronLeft className="size-4" aria-hidden />
         </Button>
@@ -75,6 +77,7 @@ export function PlaybackControls({
             aria-label="Pause"
             title="Pause"
             onClick={onPause}
+            className="min-h-11 min-w-11 lg:min-h-0 lg:min-w-0"
           >
             <Pause className="size-3.5 fill-current" aria-hidden />
             Pause
@@ -87,6 +90,7 @@ export function PlaybackControls({
             title={finished ? 'Replay from start' : 'Play'}
             onClick={onPlay}
             disabled={totalEvents === 0}
+            className="min-h-11 min-w-11 lg:min-h-0 lg:min-w-0"
           >
             <Play className="size-3.5 fill-current" aria-hidden />
             {finished ? 'Replay' : 'Play'}
@@ -99,6 +103,7 @@ export function PlaybackControls({
           title="Next event"
           onClick={onNext}
           disabled={eventIndex >= lastIndex}
+          className="min-h-11 min-w-11 lg:min-h-0 lg:min-w-0"
         >
           <ChevronRight className="size-4" aria-hidden />
         </Button>
@@ -109,6 +114,7 @@ export function PlaybackControls({
           title="Jump to final result"
           onClick={onJumpToEnd}
           disabled={eventIndex >= lastIndex}
+          className="min-h-11 min-w-11 lg:min-h-0 lg:min-w-0"
         >
           <SkipForward className="size-3.5" aria-hidden />
         </Button>
@@ -151,7 +157,7 @@ export function PlaybackControls({
             type="button"
             aria-pressed={speed === candidate}
             onClick={() => onSpeedChange(candidate)}
-            className={`rounded-md px-1.5 py-0.5 text-[11px] font-medium tabular-nums transition-colors ${
+            className={`min-h-11 min-w-11 rounded-md px-1.5 py-0.5 text-[11px] font-medium tabular-nums transition-colors lg:min-h-0 lg:min-w-0 ${
               speed === candidate
                 ? 'bg-surface-3 text-text-primary'
                 : 'text-text-muted hover:text-text-secondary'

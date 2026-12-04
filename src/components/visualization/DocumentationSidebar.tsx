@@ -71,7 +71,7 @@ export function DocumentationSidebar({
               type="button"
               aria-label="Close documentation sidebar"
               onClick={onClose}
-              className="rounded-md p-1.5 text-text-muted transition-colors hover:bg-surface-3 hover:text-text-primary focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md p-1.5 text-text-muted transition-colors hover:bg-surface-3 hover:text-text-primary focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none lg:min-h-0 lg:min-w-0"
             >
               <X className="size-3.5" aria-hidden />
             </button>
@@ -93,7 +93,7 @@ export function DocumentationEdgeTab({ onOpen }: { onOpen: () => void }) {
           type="button"
           aria-label="Open documentation sidebar"
           onClick={onOpen}
-          className="inline-flex h-10 w-7 items-center justify-center rounded-l-lg border border-r-0 border-border bg-surface/95 text-text-muted shadow-panel backdrop-blur-sm transition-colors hover:bg-surface-2 hover:text-text-primary focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
+          className="inline-flex h-11 w-11 items-center justify-center rounded-l-lg lg:h-10 lg:w-7 border border-r-0 border-border bg-surface/95 text-text-muted shadow-panel backdrop-blur-sm transition-colors hover:bg-surface-2 hover:text-text-primary focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
         >
           <BookOpen className="size-3.5" aria-hidden />
         </button>

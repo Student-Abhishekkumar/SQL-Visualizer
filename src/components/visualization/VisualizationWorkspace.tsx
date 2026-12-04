@@ -727,7 +727,7 @@ function WorkspaceHeader({
             role="tab"
             aria-selected={viewMode === 'flow'}
             onClick={() => onViewModeChange('flow')}
-            className={`inline-flex min-h-9 shrink-0 items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors sm:min-h-11 lg:min-h-0 ${
+            className={`inline-flex min-h-11 shrink-0 items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors lg:min-h-0 ${
               viewMode === 'flow'
                 ? 'bg-surface-3 text-text-primary'
                 : 'text-text-muted hover:text-text-secondary'
@@ -741,7 +741,7 @@ function WorkspaceHeader({
             role="tab"
             aria-selected={viewMode === 'table'}
             onClick={() => onViewModeChange('table')}
-            className={`inline-flex min-h-9 shrink-0 items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors sm:min-h-11 lg:min-h-0 ${
+            className={`inline-flex min-h-11 shrink-0 items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors lg:min-h-0 ${
               viewMode === 'table'
                 ? 'bg-surface-3 text-text-primary'
                 : 'text-text-muted hover:text-text-secondary'
@@ -761,7 +761,7 @@ function WorkspaceHeader({
             aria-pressed={docsOpen === true}
             aria-controls="documentation-sidebar"
             onClick={onToggleDocs}
-            className={`inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] font-medium transition-colors focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none sm:min-h-11 lg:min-h-0 ${
+            className={`inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] @3xl:min-w-0 font-medium transition-colors focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none lg:min-h-0 ${
               docsOpen === true
                 ? 'border-accent/40 bg-accent-soft text-text-primary'
                 : 'border-border bg-surface-2 text-text-secondary hover:border-border-strong hover:text-text-primary'
@@ -786,7 +786,7 @@ function WorkspaceHeader({
           type="button"
           onClick={onClose}
           aria-label="Back to query"
-          className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-lg border border-border px-2.5 py-1 text-xs text-text-secondary transition-colors hover:border-border-strong hover:text-text-primary focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none sm:min-h-11 lg:min-h-0"
+          className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-lg border border-border px-2.5 py-1 text-xs text-text-secondary transition-colors hover:border-border-strong hover:text-text-primary focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none sm:min-w-0 sm:justify-start lg:min-h-0"
           whileTap={{ scale: 0.97 }}
         >
           <ArrowLeft className="size-3.5 sm:hidden" aria-hidden />

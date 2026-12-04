@@ -41,7 +41,7 @@ export function Navbar() {
     >
       {/* Identity + compact-screen navigation. */}
       <div className="flex min-w-0 shrink-0 items-center gap-2 sm:gap-2.5">
-        <Tooltip label={isSidebarOpen ? 'Close sidebar' : 'Open sidebar'}>
+        <Tooltip label={isSidebarOpen ? 'Close sidebar' : 'Open sidebar'} align="start">
           <button
             id="sidebar-toggle"
             type="button"

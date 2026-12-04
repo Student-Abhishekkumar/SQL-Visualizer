@@ -9,7 +9,7 @@ interface TooltipProps {
   label: string
   children: ReactNode
   side?: 'top' | 'bottom'
-  align?: 'center' | 'end'
+  align?: 'center' | 'start' | 'end'
 }
 
 export function Tooltip({ label, children, side = 'bottom', align = 'center' }: TooltipProps) {
@@ -29,7 +29,7 @@ export function Tooltip({ label, children, side = 'bottom', align = 'center' }: 
         id={tooltipId}
         role="tooltip"
         className={`pointer-events-none absolute z-40 rounded-md border border-border bg-surface-2 px-2 py-1 text-[11px] font-medium whitespace-nowrap text-text-secondary opacity-0 shadow-panel transition-opacity duration-150 group-hover/tooltip:opacity-100 group-focus-within/tooltip:opacity-100 motion-reduce:transition-none ${
-          align === 'end' ? 'right-0' : 'left-1/2 -translate-x-1/2'
+          align === 'end' ? 'right-0' : align === 'start' ? 'left-0' : 'left-1/2 -translate-x-1/2'
         } ${side === 'bottom' ? 'top-full mt-1.5' : 'bottom-full mb-1.5'}`}
       >
         {label}

@@ -39,4 +39,16 @@ describe('Tooltip', () => {
     expect(tooltip).toHaveClass('right-0')
     expect(tooltip).not.toHaveClass('-translate-x-1/2')
   })
+
+  it('anchors to the left edge when align is start', () => {
+    render(
+      <Tooltip label="Open sidebar" align="start">
+        <button aria-label="Open sidebar">Sidebar</button>
+      </Tooltip>,
+    )
+
+    const tooltip = screen.getByRole('tooltip')
+    expect(tooltip).toHaveClass('left-0')
+    expect(tooltip).not.toHaveClass('-translate-x-1/2')
+  })
 })

@@ -61,7 +61,7 @@ export function ClauseStrip({
               }
             }}
             title={`${span.keyword} clause${seekable ? ' — jump to this stage' : ''}`}
-            className={`shrink-0 rounded-md border px-1.5 py-0.5 font-mono text-[10px] transition-colors ${
+            className={`shrink-0 inline-flex min-h-11 items-center rounded-md border px-1.5 py-0.5 font-mono text-[10px] transition-colors lg:min-h-0 ${
               isActive
                 ? 'border-accent bg-accent-soft font-semibold text-accent'
                 : seekable
