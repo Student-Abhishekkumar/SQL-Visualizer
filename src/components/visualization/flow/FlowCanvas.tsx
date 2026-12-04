@@ -248,6 +248,7 @@ export function FlowCanvas({
     const world = worldRef.current
     if (world !== null) {
       world.style.transform = `translate(${camera.x}px, ${camera.y}px) scale(${camera.zoom})`
+      world.style.setProperty('--flow-zoom', String(camera.zoom))
     }
     const container = containerRef.current
     if (container !== null) {

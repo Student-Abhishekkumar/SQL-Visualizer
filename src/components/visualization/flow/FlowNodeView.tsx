@@ -196,13 +196,9 @@ function ExpandButton({ expanded, onClick }: { expanded: boolean; onClick: () =>
       onKeyDown={(event) => {
         if (event.key === 'Enter' || event.key === ' ') event.stopPropagation()
       }}
-      className="flow-icon-button focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
+      className="flow-icon-button flow-expand-button focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
     >
-      {expanded ? (
-        <ChevronUp className="size-3" aria-hidden />
-      ) : (
-        <ChevronDown className="size-3" aria-hidden />
-      )}
+      {expanded ? <ChevronUp aria-hidden /> : <ChevronDown aria-hidden />}
     </button>
   )
 }

@@ -1308,7 +1308,7 @@ body {
   border-radius: 4px;
   background: color-mix(in srgb, var(--flow-accent) 12%, transparent);
   color: var(--flow-accent);
-  font-size: 7.5px;
+  font-size: 8px;
   font-weight: 700;
   letter-spacing: 0.07em;
   padding: 1px 4px;
@@ -1418,6 +1418,27 @@ body {
   color: var(--flow-accent-fg);
 }
 
+/* The canvas world is scaled by --flow-zoom. Keep the icon readable and the
+   hit area ~44 screen px regardless of zoom (clipped to the node bounds). */
+.flow-expand-button {
+  position: relative;
+}
+
+.flow-expand-button::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: calc(44px / var(--flow-zoom, 1));
+  height: calc(44px / var(--flow-zoom, 1));
+  transform: translate(-50%, -50%);
+}
+
+.flow-expand-button > svg {
+  width: max(12px, calc(14px / var(--flow-zoom, 1)));
+  height: max(12px, calc(14px / var(--flow-zoom, 1)));
+}
+
 .flow-status {
   position: relative;
   display: inline-flex;
@@ -1487,7 +1508,7 @@ body {
   border-radius: 3px;
   background: color-mix(in srgb, var(--surface) 88%, transparent);
   color: var(--text-muted);
-  font-size: 7px;
+  font-size: 8px;
   font-weight: 600;
   letter-spacing: 0.06em;
   line-height: 1;
